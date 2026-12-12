@@ -4,7 +4,7 @@ extends SceneTree
 ## Protokolls beginnt mit „@td “, alles andere ist zu übergehen (tools/td_cli_mcp.py tut das).
 ##   godot --headless --path godot -s tools/cli/td_cli.gd -- --info
 ##   godot --headless --path godot -s tools/cli/td_cli.gd -- [--map=singularitaet] [--hero=marius] [--effort=hoch]
-##       [--seed=1] [--training=voll] [--checkin=60] [--lang=en]
+##       [--seed=1] [--training=voll] [--checkin=60]
 ##   godot --headless --path godot -s tools/cli/td_cli.gd -- --verify=<Aufzeichnung.json>
 ## Mit eigenem XDG_DATA_HOME starten wie tools/bots.gd, sonst legt das Spiel Einstellungen auf diesem Rechner an.
 
@@ -18,8 +18,8 @@ func _initialize() -> void:
 		if arg.begins_with("--"):
 			var body := arg.substr(2)
 			options[body.get_slice("=", 0)] = body.get_slice("=", 1) if body.contains("=") else "1"
-	Lang.use(str(options.get("lang", "en")))
-	options.erase("lang")
+	# Vorerst nur Englisch (Wunsch chrizz 12.12.2026): Namen und Texte der Karten immer englisch, keine Sprachwahl.
+	Lang.use("en")
 	if options.has("info"):
 		_say(CliRun.info())
 		quit()
