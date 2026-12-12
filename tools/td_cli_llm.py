@@ -22,6 +22,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import td_cli_mcp  # noqa: E402  (Start von Godot und Lesen der Ereignisse)
+import td_cli_show  # noqa: E402  (Anzeige im Terminal auf stderr)
 
 SETTINGS = ("map", "hero", "effort", "seed", "training", "checkin")
 
@@ -92,27 +93,42 @@ def parse(text):
     return None
 
 
-def play(args, rules, system):
+def play(args, rules, system, show):
     options = ["--%s=%s" % (key, getattr(args, key)) for key in SETTINGS if getattr(args, key) is not None]
     proc = td_cli_mcp.godot(options, stdin=subprocess.PIPE)
     stats = {"asked": 0, "fallbacks": 0, "seconds": 0.0}
     try:
         event = td_cli_mcp.next_event(proc)
         while event.get("type") not in ("end", "error"):
+            if event["type"] == "start":
+                show.start(event, names(rules))
+            else:
+                show.update(event)
             started = time.time()
             reply = None
-            for _ in range(2):
-                text = chat(args, system, json.dumps(compact(event), ensure_ascii=False))
-                reply = parse(text)
-                if reply is not None:
-                    break
+            show.think(True)
+            try:
+                for _ in range(2):
+                    text = chat(args, system, json.dumps(compact(event), ensure_ascii=False))
+                    reply = parse(text)
+                    if reply is not None:
+                        break
+            finally:
+                show.think(False)
+            seconds = time.time() - started
             stats["asked"] += 1
-            stats["seconds"] += time.time() - started
+            stats["seconds"] += seconds
             if reply is None:
                 stats["fallbacks"] += 1
                 reply = {"pick": 0} if event["type"] == "levelup" else {}
             if args.verbose:
                 print("%s %s -> %s" % (event.get("clock"), event["type"], json.dumps(reply)), file=sys.stderr)
+            if event["type"] == "levelup":
+                show.levelup(event, reply, seconds)
+            elif event["type"] == "status":
+                show.checkin(event, reply)
+            elif reply.get("tactics"):
+                show.tactics(reply["tactics"])
             proc.stdin.write((json.dumps(reply) + "\n").encode())
             proc.stdin.flush()
             event = td_cli_mcp.next_event(proc)
@@ -123,10 +139,20 @@ def play(args, rules, system):
         end = td_cli_mcp.finish(run_id, event)
         end["model"] = args.model
         end["stats"] = {**stats, "seconds": round(stats["seconds"], 1)}
+        show.end(end)
         return end
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def names(rules):
+    """Anzeigenamen der Karten und Figuren aus den Regeln (--info)."""
+    found = {}
+    for kind in ("map", "hero"):
+        for entry in rules.get(kind + "s", []):
+            found[(kind, entry["id"])] = entry.get("name", entry["id"])
+    return found
 
 
 def main():
@@ -138,6 +164,9 @@ def main():
     parser.add_argument("--json-mode", action="store_true", help="response_format json_object anfordern")
     parser.add_argument("--runs", type=int, default=1, help="Runden hintereinander, Startwert zählt hoch")
     parser.add_argument("--verbose", action="store_true", help="jede Entscheidung auf stderr")
+    parser.add_argument("--show", choices=("auto", "always", "never"), default="auto",
+                        help="Anzeige mit Logo, Statuszeile und Karten auf stderr (auto: nur am Terminal)")
+    parser.add_argument("--no-motion", action="store_true", help="Anzeige ohne Bewegung")
     for key in SETTINGS:
         parser.add_argument("--" + key, type=int if key in ("seed", "checkin") else str)
     args = parser.parse_args()
@@ -145,10 +174,12 @@ def main():
     rules = td_cli_mcp.next_event(proc)
     proc.wait(timeout=30)
     system = system_prompt(rules)
+    show = td_cli_show.Show(show=args.show, motion=not args.no_motion)
+    show.logo(rules.get("version", ""), args.model)
     first = args.seed if args.seed is not None else rules["defaults"]["seed"]
     for k in range(args.runs):
         args.seed = first + k
-        print(json.dumps(play(args, rules, system), ensure_ascii=False))
+        print(json.dumps(play(args, rules, system, show), ensure_ascii=False))
 
 
 if __name__ == "__main__":
