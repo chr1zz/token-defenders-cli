@@ -9,8 +9,12 @@ extends RefCounted
 const CliPilot := preload("res://tools/cli/cli_pilot.gd")
 
 const DT := 1.0 / 30.0
-## Aufbau der Aufzeichnung; erhöhen, wenn sich ihre Bedeutung ändert
-const FORMAT := 1
+## Aufbau der Aufzeichnung; erhöhen, wenn sich ihre Bedeutung ändert (2: Startwert nie negativ, reine Extras nach
+## Game._pick_extra)
+const FORMAT := 2
+## Größter Startwert: übersteht den Weg durch JSON (Kommazahl) ohne Verlust. Negative Startwerte würfelt Game.build()
+## jedes Mal neu, sie wären nicht nachzuspielen.
+const MAX_SEED := 9007199254740991
 ## Stellschrauben, die das Modell drehen darf, mit kleinstem und größtem Wert (HumanPilot.RANGES erklärt sie). Nur Taktik:
 ## Reaktion, Takt, Sicht, Vorausdenken und Aussetzer bleiben beim Profi, sonst gewänne ein übermenschlicher Pilot.
 const TACTICS := {
@@ -61,7 +65,13 @@ func setup(given: Dictionary) -> String:
 		if not settings.has(key):
 			return "unknown setting: %s" % key
 		settings[key] = given[key]
-	settings["seed"] = int(settings["seed"])
+	var given_seed: Variant = settings["seed"]
+	if given_seed is String and (given_seed as String).is_valid_int():
+		given_seed = (given_seed as String).to_int()
+	var number := float(given_seed) if given_seed is int or given_seed is float else -1.0
+	if number != floorf(number) or number < 0.0 or number > MAX_SEED:
+		return "seed must be a whole number from 0 to %d" % MAX_SEED
+	settings["seed"] = int(given_seed)
 	settings["checkin"] = maxi(0, int(settings["checkin"]))
 	if not Maps.LIST.any(func(map: Dictionary) -> bool: return map["id"] == settings["map"]):
 		return "unknown map: %s" % settings["map"]
@@ -190,7 +200,9 @@ func _check(raw: Variant, event: Dictionary, kind: String, clean: Dictionary) ->
 		if reply.has("pick") or reply.has("reroll"):
 			return "nothing to pick here, answer {} or {\"tactics\": {...}}"
 		return ""
-	if reply.get("reroll", false) == true:
+	if reply.has("reroll") and not reply["reroll"] is bool:
+		return "reroll must be true or false"
+	if reply.get("reroll", false):
 		if int(event.get("rerolls", 0)) <= 0:
 			return "no reroll available here, pick an option"
 		clean["reroll"] = true
@@ -231,8 +243,8 @@ func _result() -> Dictionary:
 	var seconds: float = summary["time"]
 	var won: bool = summary["won"]
 	var rank := Leaderboard.duty_rank(seconds, won) if game.duty else int(seconds) + (1000000 if won else 0)
-	var result := {"won": won, "time": snappedf(seconds, 0.01), "clock": Fmt.clock(seconds), "level": summary["level"],
-		"kills": summary["kills"], "tokens": roundi(summary["tokens"]), "rank": rank}
+	var result := {"won": won, "time": snappedf(seconds, 0.01), "clock": Fmt.clock(seconds),
+		"level": int(summary["level"]), "kills": int(summary["kills"]), "tokens": roundi(summary["tokens"]), "rank": rank}
 	var trace := [Changelog.current(), settings, decisions, result, snappedf(game.player.position.x, 0.01),
 		snappedf(game.player.position.y, 0.01), roundi(game.player.hp)]
 	result["fingerprint"] = JSON.stringify(trace).sha256_text()
@@ -246,14 +258,20 @@ static func verify(replay: Dictionary) -> Dictionary:
 	if str(replay.get("version", "")) != Changelog.current():
 		return {"type": "verify", "ok": false,
 			"reason": "recorded with version %s, this is %s" % [replay.get("version"), Changelog.current()]}
+	var broken := _broken(replay)
+	if broken != "":
+		return {"type": "verify", "ok": false, "reason": broken}
 	var run_ := new()
-	var given: Variant = replay.get("settings", {})
-	var error := run_.setup(given if given is Dictionary else {})
+	var error := run_.setup(replay["settings"])
 	if error != "":
 		return {"type": "verify", "ok": false, "reason": error}
-	var queue: Array = (replay.get("decisions", []) as Array).duplicate(true)
+	var queue: Array = (replay["decisions"] as Array).duplicate(true)
 	var mismatch := [""]
 	run_.oracle = func(event: Dictionary) -> Variant:
+		# Im Nachspielen gilt jeder Eintrag für genau ein Ereignis: Eine ungültige Antwort wird nicht wiederholt gefragt
+		if event.has("error"):
+			mismatch[0] = "invalid decision at %s: %s" % [event["type"], event["error"]]
+			return null
 		if queue.is_empty():
 			mismatch[0] = "decisions ran out at %s" % event["type"]
 			return null
@@ -263,7 +281,6 @@ static func verify(replay: Dictionary) -> Dictionary:
 			return null
 		return next
 	var end := run_.run()
-	var claimed: Dictionary = replay.get("result", {})
 	var result: Dictionary = end["result"]
 	var reason: String = mismatch[0]
 	if reason == "" and end["aborted"] != "":
@@ -271,18 +288,38 @@ static func verify(replay: Dictionary) -> Dictionary:
 	if reason == "" and not queue.is_empty():
 		reason = "%d decisions left over" % queue.size()
 	if reason == "":
-		for key in result:
-			if not claimed.has(key) or not _same(claimed[key], result[key]):
-				reason = "result differs: %s" % key
-				break
+		reason = _differs(replay["result"], result)
 	return {"type": "verify", "ok": reason == "", "reason": reason, "result": result}
 
 
-## Gleich, wie es aus JSON zurückkommt (ganze Zahlen kommen dort als Kommazahlen).
+## Aufbau einer Aufzeichnung prüfen, bevor sie nachgespielt wird; Fehlertext mit dem Feld oder "".
+static func _broken(replay: Dictionary) -> String:
+	for key in ["settings", "result"]:
+		if not replay.get(key) is Dictionary:
+			return "%s must be an object" % key
+	if not replay.get("decisions") is Array:
+		return "decisions must be a list"
+	var decisions: Array = replay["decisions"]
+	for k in decisions.size():
+		if not decisions[k] is Dictionary:
+			return "decisions[%d] must be an object" % k
+	return ""
+
+
+## Weicht das gemeldete Ergebnis vom nachgespielten ab? Feldname mit Grund oder "". Ganze Zahlen exakt, Kommazahlen
+## (die Zeit) in Hundertsteln, wie _result sie rundet; aus JSON kommen ganze Zahlen als Kommazahlen zurück.
+static func _differs(claimed: Dictionary, result: Dictionary) -> String:
+	for key in result:
+		if not claimed.has(key) or not _same(claimed[key], result[key]):
+			return "result differs: %s" % key
+	return ""
+
+
 static func _same(a: Variant, b: Variant) -> bool:
-	var numbers := [TYPE_INT, TYPE_FLOAT]
-	if typeof(a) in numbers and typeof(b) in numbers:
-		return is_equal_approx(float(a), float(b))
+	if typeof(b) == TYPE_INT:
+		return (a is int or a is float) and float(a) == floorf(float(a)) and int(a) == b
+	if typeof(b) == TYPE_FLOAT:
+		return (a is int or a is float) and roundi(float(a) * 100.0) == roundi(float(b) * 100.0)
 	return typeof(a) == typeof(b) and a == b
 
 

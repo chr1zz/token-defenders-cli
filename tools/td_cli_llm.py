@@ -8,11 +8,14 @@ an das Modell (kein wachsender Verlauf, das hält kleine Modelle bei Sinnen); di
     python3 tools/td_cli_llm.py --url http://localhost:1234/v1 --model qwen/qwen3-14b # LM Studio
     python3 tools/td_cli_llm.py --model qwen3:14b --map=buero --effort=mittel --seed=7 --runs=3
 
-Godot aus $TD_GODOT oder „godot“ im PATH, Aufzeichnungen nach ~/token-defenders-replays/ (TD_REPLAYS).
+Godot aus $TD_GODOT oder „godot“ im PATH, Aufzeichnungen nach ~/token-defenders-replays/ (TD_REPLAYS). Einen
+Schlüssel bekommt der Modellserver nur aus der Variablen, die --api-key-env nennt (Standard TD_LLM_API_KEY), nie
+ungefragt OPENAI_API_KEY.
 """
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -25,6 +28,16 @@ import td_cli_mcp  # noqa: E402  (Start von Godot und Lesen der Ereignisse)
 import td_cli_show  # noqa: E402  (Anzeige im Terminal auf stderr)
 
 SETTINGS = ("map", "hero", "effort", "seed", "training", "checkin")
+
+USAGE = """Let a local language model (Qwen via Ollama, LM Studio, llama.cpp, vLLM, ...) play Token Defenders.
+
+    python3 tools/td_cli_llm.py --model qwen3:14b                                    # Ollama
+    python3 tools/td_cli_llm.py --url http://localhost:1234/v1 --model qwen/qwen3-14b # LM Studio
+    python3 tools/td_cli_llm.py --model qwen3:14b --map=buero --effort=mittel --seed=7 --runs=3
+
+Speaks the OpenAI-compatible /v1/chat/completions API. Godot comes from $TD_GODOT or "godot" in PATH, replays go to
+~/token-defenders-replays/ ($TD_REPLAYS). An API key is only sent if you name its environment variable with
+--api-key-env (default TD_LLM_API_KEY); OPENAI_API_KEY is never sent on its own."""
 
 
 def system_prompt(rules):
@@ -65,7 +78,8 @@ def chat(args, system, user):
     if args.json_mode:
         body["response_format"] = {"type": "json_object"}
     headers = {"Content-Type": "application/json"}
-    key = os.environ.get("OPENAI_API_KEY", "")
+    # Nur der ausdrücklich genannte Schlüssel: --url kann ein beliebiger Server sein
+    key = os.environ.get(args.api_key_env, "") if args.api_key_env else ""
     if key:
         headers["Authorization"] = "Bearer " + key
     request = urllib.request.Request(args.url.rstrip("/") + "/chat/completions", json.dumps(body).encode(), headers)
@@ -93,6 +107,58 @@ def parse(text):
     return None
 
 
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def check(reply, event, tactics):
+    """Prüft eine Antwort für dieses Ereignis wie CliRun._check in Godot; Fehlertext oder "". So greift der Fallback
+    auch bei gültigem JSON mit unsinnigem Inhalt, und die Anzeige bekommt nur saubere Antworten."""
+    if not isinstance(reply, dict):
+        return "answer must be a JSON object"
+    for key in reply:
+        if key not in ("pick", "reroll", "tactics"):
+            return "unknown field: %s" % key
+    if "tactics" in reply:
+        if not isinstance(reply["tactics"], dict):
+            return "tactics must be an object"
+        for key, value in reply["tactics"].items():
+            if key not in tactics:
+                return "unknown tactic: %s (allowed: %s)" % (key, ", ".join(tactics))
+            if not _number(value):
+                return "tactic %s must be a number" % key
+    if event.get("type") != "levelup":
+        if "pick" in reply or "reroll" in reply:
+            return 'nothing to pick here, answer {} or {"tactics": {...}}'
+        return ""
+    if "reroll" in reply:
+        if not isinstance(reply["reroll"], bool):
+            return "reroll must be true or false"
+        if reply["reroll"]:
+            return "" if event.get("rerolls", 0) > 0 else "no reroll available here, pick an option"
+    if "pick" not in reply:
+        return 'answer {"pick": <i>} or {"reroll": true}'
+    pick = reply["pick"]
+    if not _number(pick) or pick != int(pick):
+        return "pick must be a whole number"
+    if not 0 <= pick < len(event.get("options", [])):
+        return "pick out of range"
+    return ""
+
+
+def ask(send, system, event, tactics):
+    """Fragt das Modell (send(system, user) → Text) höchstens zweimal, beim zweiten Mal mit dem Fehler; danach die
+    Standardwahl. Gibt (Antwort, Fallback ja/nein) zurück."""
+    shown = compact(event)
+    for _ in range(2):
+        reply = parse(send(system, json.dumps(shown, ensure_ascii=False)))
+        error = "answer with one JSON object" if reply is None else check(reply, event, tactics)
+        if not error:
+            return reply, False
+        shown = dict(shown, error=error)
+    return ({"pick": 0} if event.get("type") == "levelup" else {}), True
+
+
 def play(args, rules, system, show):
     options = ["--%s=%s" % (key, getattr(args, key)) for key in SETTINGS if getattr(args, key) is not None]
     proc = td_cli_mcp.godot(options, stdin=subprocess.PIPE)
@@ -105,22 +171,16 @@ def play(args, rules, system, show):
             else:
                 show.update(event)
             started = time.time()
-            reply = None
             show.think(True)
             try:
-                for _ in range(2):
-                    text = chat(args, system, json.dumps(compact(event), ensure_ascii=False))
-                    reply = parse(text)
-                    if reply is not None:
-                        break
+                reply, fallback = ask(lambda s, u: chat(args, s, u), system, event, rules["tactics"])
             finally:
                 show.think(False)
             seconds = time.time() - started
             stats["asked"] += 1
             stats["seconds"] += seconds
-            if reply is None:
+            if fallback:
                 stats["fallbacks"] += 1
-                reply = {"pick": 0} if event["type"] == "levelup" else {}
             if args.verbose:
                 print("%s %s -> %s" % (event.get("clock"), event["type"], json.dumps(reply)), file=sys.stderr)
             if event["type"] == "levelup":
@@ -142,8 +202,7 @@ def play(args, rules, system, show):
         show.end(end)
         return end
     finally:
-        if proc.poll() is None:
-            proc.kill()
+        td_cli_mcp.stop(proc)
 
 
 def names(rules):
@@ -156,23 +215,24 @@ def names(rules):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--url", default="http://localhost:11434/v1", help="OpenAI-kompatible Adresse (Ollama)")
+    parser = argparse.ArgumentParser(description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--url", default="http://localhost:11434/v1", help="OpenAI-compatible base URL (Ollama)")
     parser.add_argument("--model", required=True)
+    parser.add_argument("--api-key-env", default="TD_LLM_API_KEY", metavar="NAME",
+                        help="environment variable with the API key for --url (default TD_LLM_API_KEY; "
+                             "empty: send no key)")
     parser.add_argument("--temperature", type=float, default=0.2)
-    parser.add_argument("--timeout", type=float, default=300, help="Sekunden je Antwort des Modells")
-    parser.add_argument("--json-mode", action="store_true", help="response_format json_object anfordern")
-    parser.add_argument("--runs", type=int, default=1, help="Runden hintereinander, Startwert zählt hoch")
-    parser.add_argument("--verbose", action="store_true", help="jede Entscheidung auf stderr")
+    parser.add_argument("--timeout", type=float, default=300, help="seconds per model answer")
+    parser.add_argument("--json-mode", action="store_true", help="request response_format json_object")
+    parser.add_argument("--runs", type=int, default=1, help="runs in a row, the seed counts up")
+    parser.add_argument("--verbose", action="store_true", help="print every decision to stderr")
     parser.add_argument("--show", choices=("auto", "always", "never"), default="auto",
-                        help="Anzeige mit Logo, Statuszeile und Karten auf stderr (auto: nur am Terminal)")
-    parser.add_argument("--no-motion", action="store_true", help="Anzeige ohne Bewegung")
+                        help="logo, status line and cards on stderr (auto: only on a terminal)")
+    parser.add_argument("--no-motion", action="store_true", help="no animation")
     for key in SETTINGS:
         parser.add_argument("--" + key, type=int if key in ("seed", "checkin") else str)
     args = parser.parse_args()
-    proc = td_cli_mcp.godot(["--info"])
-    rules = td_cli_mcp.next_event(proc)
-    proc.wait(timeout=30)
+    rules = td_cli_mcp.once(["--info"])
     system = system_prompt(rules)
     show = td_cli_show.Show(show=args.show, motion=not args.no_motion)
     show.logo(rules.get("version", ""), args.model)

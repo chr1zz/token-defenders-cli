@@ -10,10 +10,11 @@ godot/tools/cli/td_cli.gd ohne Bildschirm. Werkzeuge: rules, start_run, decide, 
 
 import json
 import os
-import select
+import queue
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 
@@ -46,7 +47,7 @@ TOOLS = [
                     "Returns run_id and the first event. " + ANSWER,
      "inputSchema": {"type": "object", "properties": {
          "map": {"type": "string"}, "hero": {"type": "string"}, "effort": {"type": "string"},
-         "seed": {"type": "integer"}, "training": {"type": "string", "enum": ["ohne", "halb", "voll"]},
+         "seed": {"type": "integer", "minimum": 0}, "training": {"type": "string", "enum": ["ohne", "halb", "voll"]},
          "checkin": {"type": "integer", "description": "game seconds between status events, 0 = none"}}}},
     {"name": "decide",
      "description": "Answer the current event of a run and get the next one. When the run ends you get the "
@@ -63,32 +64,84 @@ TOOLS = [
 ]
 
 
-def godot(args, stdin=None):
+def child_env():
+    """Umgebung für Godot: eigener Benutzerordner. Unter Linux reicht XDG_DATA_HOME, unter macOS liest Godot user://
+    aus $HOME/Library/Application Support (wie tools/trailer.py), unter Windows aus APPDATA."""
     env = dict(os.environ, XDG_DATA_HOME=DATA)
-    proc = subprocess.Popen([GODOT, "--headless", "--path", PROJECT, "-s", "tools/cli/td_cli.gd", "--"] + args,
-                            stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, bufsize=0)
-    proc.rest = b""
+    if sys.platform == "darwin":
+        env["HOME"] = DATA
+    elif sys.platform == "win32":
+        env["APPDATA"] = DATA
+    return env
+
+
+def godot(args, stdin=None):
+    return spawn([GODOT, "--headless", "--path", PROJECT, "-s", "tools/cli/td_cli.gd", "--"] + args, stdin)
+
+
+def spawn(command, stdin=None):
+    """Startet einen Prozess; ein Lesethread legt jede Zeile von stdout in proc.lines (None am Ende). select ginge
+    unter Windows nicht: Dort nimmt es nur Sockets, keine Pipes."""
+    proc = subprocess.Popen(command, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=child_env())
+    proc.lines = queue.Queue()
+    threading.Thread(target=_pump, args=(proc.stdout, proc.lines), daemon=True).start()
     return proc
 
 
-def next_event(proc):
-    """Nächste Zeile des Protokolls; andere Ausgaben des Spiels überspringen. Liest ungepuffert vom Dateideskriptor
-    (select sieht Pythons Lesepuffer nicht), den Rest hält proc.rest."""
-    fd = proc.stdout.fileno()
-    deadline = time.time() + TIMEOUT
+def _pump(stream, lines):
+    try:
+        for line in stream:
+            lines.put(line)
+    except (OSError, ValueError):
+        pass  # stop() hat die Pipe geschlossen
+    finally:
+        lines.put(None)
+
+
+def next_event(proc, timeout=None):
+    """Nächste Zeile des Protokolls; andere Ausgaben des Spiels überspringen."""
+    deadline = time.monotonic() + (TIMEOUT if timeout is None else timeout)
     while True:
-        while b"\n" in proc.rest:
-            line, proc.rest = proc.rest.split(b"\n", 1)
-            text = line.decode("utf-8", "replace")
-            if text.startswith(PREFIX):
-                return json.loads(text[len(PREFIX):])
-        left = deadline - time.time()
-        if left <= 0 or not select.select([fd], [], [], left)[0]:
-            raise RuntimeError("the game did not answer in time")
-        chunk = os.read(fd, 65536)
-        if not chunk:
+        try:
+            line = proc.lines.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            raise RuntimeError("the game did not answer in time") from None
+        if line is None:
+            proc.lines.put(None)  # bleibt am Ende, auch für den nächsten Aufruf
             raise RuntimeError("the game stopped unexpectedly")
-        proc.rest += chunk
+        text = line.decode("utf-8", "replace").rstrip("\r\n")
+        if text.startswith(PREFIX):
+            return json.loads(text[len(PREFIX):])
+
+
+def stop(proc, wait=0):
+    """Prozess beenden: bis zu wait Sekunden auf sein eigenes Ende warten, dann abschießen."""
+    if wait > 0:
+        try:
+            proc.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            pass
+    if proc.poll() is None:
+        proc.kill()
+        proc.wait()
+    for pipe in (proc.stdin, proc.stdout):
+        if pipe:
+            try:
+                pipe.close()
+            except OSError:
+                pass
+
+
+def once(args):
+    """Godot mit args starten und genau ein Ereignis lesen (--info, --verify)."""
+    proc = godot(args)
+    answered = False
+    try:
+        event = next_event(proc)
+        answered = True
+        return event
+    finally:
+        stop(proc, 30 if answered else 0)
 
 
 def finish(run_id, event):
@@ -102,14 +155,12 @@ def finish(run_id, event):
     event["replay_path"] = path
     proc = runs.pop(run_id, None)
     if proc:
-        proc.wait(timeout=30)
+        stop(proc, 30)
     return event
 
 
 def tool_rules(_):
-    proc = godot(["--info"])
-    info = next_event(proc)
-    proc.wait(timeout=30)
+    info = once(["--info"])
     info["scoring"] = ("rank: higher is better. On maps with duty (tier 2+) a win (duty boss beaten, then closing "
                        "lap) ranks above any loss, earlier wins above later ones, longer survival above shorter. "
                        "On tier-1 maps survival time counts, a win at 17:00 on top.")
@@ -121,9 +172,13 @@ def tool_start_run(args):
     options = ["--%s=%s" % (key, args[key]) for key in ("map", "hero", "effort", "seed", "training", "checkin")
                if key in args]
     proc = godot(options, stdin=subprocess.PIPE)
-    event = next_event(proc)
+    try:
+        event = next_event(proc)
+    except Exception:
+        stop(proc)  # noch in keiner Liste: sonst liefe er weiter, ohne dass ihn jemand fortsetzen oder beenden kann
+        raise
     if event.get("type") == "error":
-        proc.wait(timeout=30)
+        stop(proc, 30)
         raise ValueError(event["error"])
     run_id = uuid.uuid4().hex[:12]
     runs[run_id] = proc
@@ -135,9 +190,15 @@ def tool_decide(args):
     proc = runs.get(run_id)
     if proc is None:
         raise ValueError("unknown or finished run: %s" % run_id)
-    proc.stdin.write((json.dumps(args.get("answer", {})) + "\n").encode())
-    proc.stdin.flush()
-    event = next_event(proc)
+    try:
+        proc.stdin.write((json.dumps(args.get("answer", {})) + "\n").encode())
+        proc.stdin.flush()
+        event = next_event(proc)
+    except Exception:
+        # Ohne Antwort ist die Sitzung nicht mehr im Takt: beenden statt hängen lassen
+        runs.pop(run_id, None)
+        stop(proc)
+        raise
     if event.get("type") == "end":
         return finish(run_id, event)
     return {"run_id": run_id, "event": event}
@@ -147,16 +208,12 @@ def tool_abort_run(args):
     proc = runs.pop(args["run_id"], None)
     if proc is None:
         raise ValueError("unknown or finished run")
-    proc.kill()
-    proc.wait()
+    stop(proc)
     return {"aborted": args["run_id"]}
 
 
 def tool_verify_replay(args):
-    proc = godot(["--verify=%s" % os.path.abspath(args["path"])])
-    outcome = next_event(proc)
-    proc.wait(timeout=30)
-    return outcome
+    return once(["--verify=%s" % os.path.abspath(args["path"])])
 
 
 HANDLERS = {"rules": tool_rules, "start_run": tool_start_run, "decide": tool_decide, "abort_run": tool_abort_run,
@@ -206,7 +263,7 @@ def main():
         sys.stdout.write(json.dumps(reply) + "\n")
         sys.stdout.flush()
     for proc in runs.values():
-        proc.kill()
+        stop(proc)
 
 
 if __name__ == "__main__":

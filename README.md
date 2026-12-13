@@ -13,6 +13,14 @@ every level-up card, rerolls, tactics); a human-like bot moves the hero. Needs G
 Protocol: one JSON line per event on stdout, prefixed with `@td `; one JSON answer per line on stdin. Same seed and
 same answers give the same run; `--verify=<replay.json>` replays a recording and checks the result.
 
+`td_cli_llm.py` sends an API key only from the environment variable named by `--api-key-env` (default
+`TD_LLM_API_KEY`); it never sends `OPENAI_API_KEY` on its own.
+
 This package runs headless only: all graphics are grey placeholders of the same size, music and sounds are left out.
 
-Copyright © 2026 chrizz. All rights reserved.
+## License
+
+Copyright © 2026 chrizz. Licensed under the PolyForm Shield License 1.0.0 (`LICENSE.md`). In short: you may use,
+change and share this software for any purpose except providing a product that competes with it or with Token
+Defenders; running it, benchmarking models with it and publishing results is fine. Only the license text is binding.
+The Pixel Operator font in `godot/assets/fonts` is CC0 (`LICENSE.txt` there).

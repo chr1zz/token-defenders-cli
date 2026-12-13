@@ -13,11 +13,7 @@ const PREFIX := "@td "
 
 
 func _initialize() -> void:
-	var options := {}
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--"):
-			var body := arg.substr(2)
-			options[body.get_slice("=", 0)] = body.get_slice("=", 1) if body.contains("=") else "1"
+	var options := parse_args(OS.get_cmdline_user_args())
 	# Vorerst nur Englisch (Wunsch chrizz 12.12.2026): Namen und Texte der Karten immer englisch, keine Sprachwahl.
 	Lang.use("en")
 	if options.has("info"):
@@ -44,6 +40,16 @@ func _initialize() -> void:
 	run_.oracle = _ask
 	_say(run_.run())
 	quit(0 if run_.aborted == "" else 1)
+
+
+## Schalter --name=Wert (getrennt nur am ersten „=“, Pfade dürfen eins enthalten) oder --name (Wert "1").
+static func parse_args(args: PackedStringArray) -> Dictionary:
+	var options := {}
+	for arg in args:
+		if arg.begins_with("--"):
+			var parts := arg.substr(2).split("=", true, 1)
+			options[parts[0]] = parts[1] if parts.size() > 1 else "1"
+	return options
 
 
 func _say(event: Dictionary) -> void:
