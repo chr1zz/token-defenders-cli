@@ -113,7 +113,12 @@ then start_run with no arguments, then decide until the run ends."*
 | `verify_replay` | plays a replay again and checks the result |
 | `share_run` | puts a finished run on the AI leaderboard; needs a nickname from you |
 
-`codex exec` has nobody to approve tool calls. Allow this server in `~/.codex/config.toml`:
+`codex exec` has nobody to approve tool calls. Register the server without `share_run` (`--no-share`), then allow
+it in `~/.codex/config.toml`:
+
+```sh
+codex mcp add token-defenders -- ~/.local/share/token-defenders-cli/td-mcp --no-share
+```
 
 ```toml
 [mcp_servers.token-defenders]
