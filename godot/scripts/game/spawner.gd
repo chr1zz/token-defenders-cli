@@ -62,6 +62,8 @@ const EVENTS := [
 	[870.0, "swarm", 60, "Letzter Hype!"],
 ]
 const PROPS := 4
+## Nach Rack 42: so viele Sekunden mindestens zwischen zwei Ereignissen, die drinnen warteten (Spawner._catch_up)
+const CATCH_UP := 6.0
 ## Fast-Track-Trainees: ab dieser Spielsekunde (13:16, Minute 8) so viele mindestens auf dem Feld, bis 17 Uhr gleichmäßig
 ## von x auf y (mal crowd; im Pflichttermin halb so viele, in der Atempause nach einem Boss kein Auffüllen); je Nachschub
 ## höchstens TRAINEE_BATCH neue. Eigene Obergrenze: die der anderen plus TRAINEE_ROOM, nie näher als TRAINEE_SPARE an
@@ -106,6 +108,11 @@ var event_index := 0
 var prop_timer := 2.0
 var talk_timer := 4.0
 var boss_timer := 3.0
+## Rack 42: Ereignisse, die warteten, solange die Figuren drin waren, kommen nach der Rückkehr eins je CATCH_UP Sekunden,
+## bis aufgeholt ist (Codex volle Runde 16.12.2026: vorher alle im selben Schritt). catching_up gilt ab der Rückkehr, bis
+## kein Ereignis mehr überfällig ist; catch_next ist der frühste Zeitpunkt für das nächste. Ohne Rack 42 nie gesetzt.
+var catching_up := false
+var catch_next := 0.0
 ## Atempause nach einem besiegten Boss: bis dahin kommt nur halb so viel Nachschub, und das Feld wird nicht
 ## aufgefüllt (wie die Ruhephasen nach einem Höhepunkt bei Left 4 Dead)
 var calm_until := 0.0
@@ -206,6 +213,13 @@ func update(dt: float) -> void:
 	# Feierabendrunde nach dem Pflichttermin: kein Nachschub, keine Ereignisse, keine Automaten
 	if game.duty_down_at >= 0.0 and game.overtime_from < 0.0:
 		return
+	# Rack 42: drinnen kommt nur, was die Schächte bringen (Rack42._burst); Ereignisse warten bis zur Rückkehr und kommen
+	# dann nacheinander (catching_up). Sprechblasen gibt es weiter, sie bringen nichts Neues (die Sprüche der Saboteure)
+	if game.in_rack():
+		# catch_next bleibt: Wer kurz hinein- und wieder hinausgeht, holt das nächste Ereignis nicht früher (Codex 16.12.2026)
+		catching_up = true
+		_chatter(dt)
+		return
 	var wave: Dictionary = WAVES[minute()]
 	timer -= dt
 	if timer <= 0.0:
@@ -235,9 +249,12 @@ func update(dt: float) -> void:
 	else:
 		# Auch am Tag: Kommt jetzt ein Boss und ist das Feld voll (im Koop zu dritt oder viert), erst Platz machen
 		_make_room()
-	while event_index < events.size() and game.time >= float(events[event_index][0]):
-		_event(events[event_index])
-		event_index += 1
+	if catching_up:
+		_catch_up()
+	else:
+		while event_index < events.size() and game.time >= float(events[event_index][0]):
+			_event(events[event_index])
+			event_index += 1
 	prop_timer -= dt
 	if prop_timer <= 0.0:
 		prop_timer = 5.0
@@ -249,14 +266,32 @@ func update(dt: float) -> void:
 				if not game.obstacles.blocked(spot.x, spot.y, 14.0):
 					game.enemies.spawn(EnemyTypes.SNACK, spot.x, spot.y)
 					break
-	talk_timer -= dt
-	if talk_timer <= 0.0:
-		talk_timer = game.rng.randf_range(2.5, 5.5)
-		_talk()
+	_chatter(dt)
 	boss_timer -= dt
 	if boss_timer <= 0.0:
 		boss_timer = game.rng.randf_range(3.5, 6.5)
 		_boss_talk()
+
+
+## Sprechblasen der Gegner im Bild nach dem Gesprächstimer (draußen wie vorher; in Rack 42 die im Raum).
+func _chatter(dt: float) -> void:
+	talk_timer -= dt
+	if talk_timer <= 0.0:
+		talk_timer = game.rng.randf_range(2.5, 5.5)
+		_talk()
+
+
+## Nach Rack 42 (catching_up): höchstens ein überfälliges Ereignis je CATCH_UP Sekunden, in der Reihenfolge der Uhr, bis keins
+## mehr überfällig ist; dann wie sonst. So verschiebt sich auch das Finale höchstens um die Zahl der wartenden mal CATCH_UP.
+func _catch_up() -> void:
+	if event_index >= events.size() or game.time < float(events[event_index][0]):
+		catching_up = false
+		return
+	if game.time < catch_next:
+		return
+	_event(events[event_index])
+	event_index += 1
+	catch_next = game.time + CATCH_UP
 
 
 ## Ein Finance Bro aus dem Nachschub: Junior-Analysten im Rudel (zwei bis vier an derselben Stelle, die im
@@ -893,7 +928,11 @@ func _overtime() -> void:
 func _make_room() -> void:
 	var boss_due := false
 	var due := event_index
-	while due < events.size() and game.time >= float(events[due][0]):
+	# Nach Rack 42 kommt höchstens das nächste (_catch_up), und erst nach catch_next
+	var last := mini(event_index + 1, events.size()) if catching_up else events.size()
+	if catching_up and game.time < catch_next:
+		last = event_index
+	while due < last and game.time >= float(events[due][0]):
 		var kind := str(events[due][1])
 		if OVERTIME_BOSSES.any(func(boss: Array) -> bool: return boss[0] == kind) or kind in ROOM_KINDS:
 			boss_due = true

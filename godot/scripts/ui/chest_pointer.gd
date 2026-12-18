@@ -46,7 +46,8 @@ func _process(delta: float) -> void:
 		for i in pk.high:
 			if pk.alive[i] == 1 and Pickups.holds_chest(pk.kind[i]):
 				slots.append(i)
-	if not slots.is_empty() or drawn or intern_target(game) != Vector2.INF or merge_target(game) != Vector2.INF:
+	if not slots.is_empty() or drawn or intern_target(game) != Vector2.INF or merge_target(game) != Vector2.INF \
+			or rack_target(game) != Vector2.INF:
 		canvas.queue_redraw()
 
 
@@ -67,6 +68,16 @@ static func merge_target(game_: Game) -> Vector2:
 	if game_.focus.distance_to(game_.merge_spot) > MergeFund.POINT:
 		return Vector2.INF
 	return game_.merge_spot
+
+
+## Die Tür nach Rack 42, wenn die Mitte der Figuren näher als Rack42.POINT ist und sie offen ist: ihre Stelle, sonst
+## Vector2.INF.
+static func rack_target(game_: Game) -> Vector2:
+	if game_.rack_spot == Vector2.INF or game_.rack == null or not game_.rack.door_open():
+		return Vector2.INF
+	if game_.focus.distance_to(game_.rack_spot) > Rack42.POINT:
+		return Vector2.INF
+	return game_.rack_spot
 
 
 ## Die nächsten Koffer außerhalb des Bildes: [Abstand, Ort] je Koffer, nach Abstand.
@@ -144,3 +155,15 @@ func _draw_pointers() -> void:
 		var tip := spot + dir * (17.0 + 2.0 * pulse)
 		var side := dir.orthogonal() * 5.0
 		canvas.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 7.0 + side, tip - dir * 7.0 - side]), Color(MergeFund.GLOW, 0.95))
+	# Zur Tür nach Rack 42: dasselbe in Server-Cyan
+	var rack := rack_target(game)
+	if rack != Vector2.INF and not inner.has_point(rack):
+		drawn = true
+		var dir := (rack - center).normalized()
+		var reach := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+		var spot := size * 0.5 + dir * reach
+		canvas.draw_circle(spot, 11.0, Color(Rack42.GLOW, 0.2 + 0.16 * pulse))
+		canvas.draw_string(ThemeDB.fallback_font, spot + Vector2(-4.0, 5.0), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+		var tip := spot + dir * (17.0 + 2.0 * pulse)
+		var side := dir.orthogonal() * 5.0
+		canvas.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 7.0 + side, tip - dir * 7.0 - side]), Color(Rack42.GLOW, 0.95))

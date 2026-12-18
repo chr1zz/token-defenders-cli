@@ -268,6 +268,18 @@ func _set_room(plan: Dictionary, center: Vector2) -> Building:
 	return room
 
 
+## Kein Gebäude in diesem Bereich (Rack 42 liegt abseits der Welt, Rack42.setup): Die Blöcke bleiben frei.
+func clear_area(area: Rect2) -> void:
+	if set_id == "":
+		return
+	var first := block_of(area.position)
+	var last := block_of(area.end)
+	for by in range(first.y, last.y + 1):
+		for bx in range(first.x, last.x + 1):
+			blocks[Vector2i(bx, by)] = null
+	win_ready = false
+
+
 ## Der fest gesetzte Raum (Praktikantenraum oder place_room), in dem die Füße eines Körpers mit der Mitte p stehen; null,
 ## wenn keiner.
 func room_around(p: Vector2) -> Building:

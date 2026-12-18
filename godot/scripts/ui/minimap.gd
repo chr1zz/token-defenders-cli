@@ -38,6 +38,8 @@ var _center := Vector2.ZERO
 var _cell := Rect2()
 var _cell_scale := SCALE
 var _cell_at := Vector2.ZERO
+## Für einen Zeichendurchgang: im Metaverse und nicht in Rack 42 (dort die normale Projektion um die Figuren)
+var _torus := false
 
 
 func _init(game_: Game) -> void:
@@ -82,9 +84,10 @@ func _fit_cell() -> Rect2:
 	return Rect2(_cell_at, WrapRule.PERIOD / _cell_scale)
 
 
-## Ort auf der Karte in diesem Zeichendurchgang: im Metaverse in der Zelle (jedes Abbild an denselben Platz).
+## Ort auf der Karte in diesem Zeichendurchgang: im Metaverse in der Zelle (jedes Abbild an denselben Platz), in Rack 42 auch
+## dort um die Figuren (der Raum liegt außerhalb der Torus-Periode, Codex volle Runde 16.12.2026).
 func _map(world: Vector2) -> Vector2:
-	if game.wrap == null:
+	if not _torus:
 		return to_map(world, _center)
 	return (WrapRule.in_cell(world, _cell) - _cell.position) / _cell_scale + _cell_at
 
@@ -95,11 +98,11 @@ func _draw() -> void:
 	var area := Rect2(Vector2.ZERO, SIZE)
 	draw_rect(area, BACKGROUND)
 	UiTheme.outline(self, area, UiTheme.EDGE)
-	_center = game.focus
+	_begin()
 	var view := game.view_rect()
 	var inner := area.grow(-3.0)
 	var shown: Rect2
-	if game.wrap != null:
+	if _torus:
 		# Metaverse: die ganze Zelle, eingerahmt vom Portal; der helle Rahmen ist das Bild in ihr
 		var frame := _fit_cell()
 		inner = frame
@@ -123,6 +126,8 @@ func _draw() -> void:
 			continue
 		if (k == Pickups.MAGNET or k == Pickups.NOTAUS) and not lit:
 			continue
+		if not shows(Vector2(px[i], py[i])):
+			continue
 		var at := _map(Vector2(px[i], py[i]))
 		var color: Color = COLORS[k]
 		if not inner.has_point(at):
@@ -139,7 +144,7 @@ func _draw() -> void:
 		for i in e.high:
 			var f := flags[i]
 			if states[i] != Enemies.ALIVE or not (f & EnemyTypes.F_BOSS
-					or (f & EnemyTypes.F_ELITE and f & EnemyTypes.F_STEERED)):
+					or (f & EnemyTypes.F_ELITE and f & EnemyTypes.F_STEERED)) or not shows(Vector2(e.px[i], e.py[i])):
 				continue
 			var at := _map(Vector2(e.px[i], e.py[i]))
 			var color := BOSS
@@ -162,6 +167,9 @@ func _draw() -> void:
 			draw_rect(spot, color)
 	_draw_intern(inner)
 	_draw_merge(inner)
+	var rack := rack_on_map(inner)
+	if rack != Vector2.INF:
+		MapView.draw_question(self, rack, 1.0, Color(Rack42.GLOW, 0.75 + 0.25 * sin(game.time * 6.0)))
 	# Figuren zuletzt, obenauf
 	var coop := game.players.size() > 1
 	for figure in game.players:
@@ -171,10 +179,30 @@ func _draw() -> void:
 		draw_rect(spot, figure.color() if coop else UiTheme.INK)
 
 
+## Für einen Zeichendurchgang (und Tests): Mitte und Projektion; im Metaverse außerhalb von Rack 42 die Zelle.
+func _begin() -> void:
+	_center = game.focus
+	_torus = game.wrap != null and not game.in_rack()
+	if _torus:
+		_fit_cell()
+
+
+## Wo ein Punkt der Welt jetzt auf der Minimap steht (Tests).
+func spot_of(world: Vector2) -> Vector2:
+	_begin()
+	return _map(world)
+
+
+## Zeichnet die Minimap diesen Fund oder Boss? In Rack 42 nur, was im Raum liegt: Draußen ist nichts erreichbar (Codex volle
+## Runde 16.12.2026: vorher drängten sich die Funde von draußen am Rand oder lagen im Metaverse scheinbar im Raum).
+func shows(world: Vector2) -> bool:
+	return not game.in_rack() or Rack42.area().has_point(world)
+
+
 ## Mauern der Gebäude in Reichweite der Karte (Walls.outline_rects), je Wandstück ein Rechteck, mindestens ein Pixel breit.
 func _draw_walls(inner: Rect2) -> void:
 	var walls := game.walls
-	if walls == null or not walls.active() or game.wrap != null:
+	if walls == null or not walls.active() or game.wrap != null or game.in_rack():
 		return
 	var half := SIZE * 0.5 * SCALE
 	for rect in walls.outline_rects(Rect2(_center - half, half * 2.0)):
@@ -209,6 +237,11 @@ func intern_on_map(inner: Rect2 = Rect2(Vector2(3, 3), SIZE - Vector2(6, 6))) ->
 ## Dasselbe für den Merge-Request (Game.merge_revealed).
 func merge_on_map(inner: Rect2 = Rect2(Vector2(3, 3), SIZE - Vector2(6, 6))) -> Vector2:
 	return _marker_on_map(MapView.merge_marker(game), inner)
+
+
+## Dasselbe für die Tür nach Rack 42 (Game.rack_revealed).
+func rack_on_map(inner: Rect2 = Rect2(Vector2(3, 3), SIZE - Vector2(6, 6))) -> Vector2:
+	return _marker_on_map(MapView.rack_marker(game), inner)
 
 
 ## Wo ein Fund weit draußen (MapView.intern_marker, merge_marker) auf der Karte steht: am Rand in seiner Richtung von der Mitte

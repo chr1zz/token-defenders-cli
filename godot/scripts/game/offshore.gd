@@ -97,6 +97,7 @@ func register(slot: int, info: Dictionary) -> void:
 			info["to"] = info["from"]
 			info["left"] = LANE_WARN
 			info["hit"] = []
+			info["allies"] = []
 			info["lane"] = 0
 
 
@@ -301,6 +302,7 @@ func _begin_lane(slot: int, info: Dictionary, lane: Array) -> void:
 	info["from"] = lane[0]
 	info["to"] = lane[1]
 	info["hit"] = []
+	info["allies"] = []
 	info["lane"] = int(info.get("lane", 0)) + 1
 	var at := Vector2(game.enemies.px[slot], game.enemies.py[slot])
 	if at.distance_to(lane[0]) > 30.0:
@@ -369,6 +371,33 @@ func _ram(slot: int, info: Dictionary, at: Vector2) -> void:
 		rams += 1
 		game.hurt_player(e.power[slot] * RAM_POWER, figure, Game.Hurt.JETSKI, slot)
 		game.shake = maxf(game.shake, 0.15)
+	# Abgeworbene (Abwerben) rammt er ebenso, je Fahrt einmal, mit dem Anteil, den sie auch bei Berührung nehmen
+	# (Abwerben.ALLY_HURT). Die Berührung selbst nimmt Jetskis aus (Enemies.touch_harmless), wie bei den Figuren übernimmt
+	# das hier die Fahrt (10. Codex-Durchgang)
+	var now := game.time
+	if e.turn_live > now:
+		# Felder lokal, erst der Abstand, dann die Liste: läuft je Jetski in jedem Schritt der Fahrt über alle Plätze
+		# (11. Codex-Durchgang; mit der Übernahme bleibt turn_live gesetzt)
+		var rammed: Array = info["allies"]
+		var turned := e.turned
+		var state := e.state
+		var px := e.px
+		var py := e.py
+		var radius := e.radius
+		var near := e.radius[slot] + 2.0
+		for i in e.high:
+			if turned[i] <= now or state[i] != Enemies.ALIVE:
+				continue
+			var dx := px[i] - at.x
+			var dy := py[i] - at.y
+			var rr := near + radius[i]
+			if dx * dx + dy * dy > rr * rr or e.serial[i] in rammed:
+				continue
+			rammed.append(e.serial[i])
+			e.hp[i] -= e.power[slot] * RAM_POWER * Abwerben.ALLY_HURT
+			e.flash[i] = 0.1
+			if e.hp[i] <= 0.0:
+				e.kill(i)
 
 
 ## Bahnen der Jetskis: [Platz, Zustand, von, nach, Restzeit] (am Gerät aus dem Zustand, im Abbild vom Server).

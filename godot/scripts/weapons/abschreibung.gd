@@ -94,7 +94,8 @@ func _targets(count: int) -> Array:
 	var y := holder.position.y
 	var found: Array = []
 	for i in enemies.high:
-		if enemies.state[i] != Enemies.ALIVE or enemies.flags[i] & EnemyTypes.F_PROP:
+		# Abgeworbene (Abwerben) gehören zum Team
+		if enemies.state[i] != Enemies.ALIVE or enemies.flags[i] & EnemyTypes.F_PROP or enemies.is_turned(i):
 			continue
 		if marks.has(i) and marks[i][0] == enemies.serial[i]:
 			continue

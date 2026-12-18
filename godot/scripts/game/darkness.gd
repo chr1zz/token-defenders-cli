@@ -191,6 +191,11 @@ func _warnings(out: PackedVector3Array) -> void:
 		var at := Vector2(pk.px[pk.oven], pk.py[pk.oven])
 		if view.has_point(at):
 			found.append([at.distance_squared_to(center), at, OVEN_LIGHT])
+	# Rack 42: Die Tür leuchtet auch im Dunkeln (Rack42._draw_glow)
+	if game.rack != null and game.rack.door_open():
+		var door := game.rack.door_at()
+		if view.grow(Rack42.DARK_LIGHT).has_point(door):
+			found.append([door.distance_squared_to(center), door, Rack42.DARK_LIGHT])
 	# Mining-Halle: Krypto-Wal (er selbst, Kurslinie, Teppiche, Kisten) und CEO in Leather Jacket (Scheinwerfer, Würfe)
 	if game.bosses.has_campus():
 		game.bosses.lights(found, view, center)

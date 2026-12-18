@@ -237,7 +237,8 @@ func finish(dt: float) -> void:
 	for n in mini(due, BACKING_SLICES):
 		backing_slice = (backing_slice + 1) % BACKING_SLICES
 		for i in range(backing_slice, e.high, BACKING_SLICES):
-			if state[i] == Enemies.ALIVE and style[i] == EnemyTypes.Style.FLANK and not (flags[i] & EnemyTypes.F_RING):
+			if state[i] == Enemies.ALIVE and style[i] == EnemyTypes.Style.FLANK and not (flags[i] & EnemyTypes.F_RING) \
+					and not e.is_turned(i):
 				e.back_around(px[i], py[i], BACKING_RADIUS, until)
 
 
@@ -419,6 +420,9 @@ func reset(i: int) -> void:
 	e.act[i] = CHASE
 	e.lift[i] = 0.0
 	e.cool[i] = maxf(e.cool[i], 1.0)
+	# Restzeit des abgebrochenen Zustands (etwa einer Flucht vor dem Feueralarm): Beim Jagen nimmt der Zickzack act_time
+	# als Länge des Hakens und liefe sonst in der alten Richtung weiter (Review PR #68)
+	e.act_time[i] = 0.0
 
 
 ## Ausholen vorbei: springen, losstürmen, werfen.

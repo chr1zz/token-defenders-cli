@@ -20,6 +20,8 @@ extends RefCounted
 ## Praktikanten suchen lassen (Game.interns_for_bots), geht er auch zu ihm hin (_trek). Ebenso zum Merge-Request weit draußen,
 ## wo Messreihen ihn suchen lassen (Game.merges_for_bots, _fetch): Hinlaufen genügt, er hat keinen Kreis.
 
+## Rack 42: so nahe am Server bleibt der Autopilot während der Verteidigung (AutoPilot._rack)
+const RACK_NEAR := 56.0
 const AVOID := 30.0
 const CROWD := 42.0
 const LOOT := 140.0
@@ -40,11 +42,15 @@ const RING_LOOK := 20.0
 ## trifft rundherum wie die Druckwelle des Aktenordners, ihre Stärke kommt aber erst mit wenig Leben, und darauf spielt v1
 ## nicht. Der Saugroboter (Ben) nach dem Tacker: Er rammt, was nahe an der Figur ist (Nahkampf, der selbst fährt), und
 ## holt Tokens dazu. Der Hype-Train (Henno) gleich dahinter: Er trifft, was der Figur nachläuft (Nahkampf hinter ihr), und
-## wächst mit den Erledigten der anderen Waffen.
+## wächst mit den Erledigten der anderen Waffen. Die Toner-Spur (Malte) gleich dahinter: auch sie trifft, was der Figur
+## nachläuft. Die Stechuhr (Yusuf) nach dem Aktenordner (Nahkampf nach vorn, hält die Nächsten fest), Abwerben (Jannik) nach
+## der Phishing-Mail: Es macht selbst wenig Schaden, die Abgeworbenen kämpfen erst mit der Zeit. Die Sprinkleranlage (Okan)
+## vor dem Zwangsupdate: auch sie legt Flächen auf die Gruppen, bremst sie aber dazu. Der Feueralarm (Greta) gleich
+## dahinter: selten, trifft dann aber alles im Bild. Der Stressball (Mia) danach: schlägt durch und prallt im Bild hin und her.
 ## Die Startwaffe baut er ohnehin zuerst aus (choose); die Plätze zählen nur, wenn eine Figur die Waffe gekauft hat
-const PREFER := ["firewall", "admin_rechte", "disketten", "zweiter_monitor", "kaffeemaschine", "ping", "aktenordner", "risikomatrix",
-	"tacker", "saugroboter", "hypetrain", "shell_skript", "tastatur", "wlan_repeater", "ergo_stuhl", "kopfhoerer", "kaffeetasse", "namensschild", "laserpointer",
-	"ram", "uptime", "bluescreen", "lan_kabel", "zwangsupdate", "standup", "deadline", "haftnotizen", "phishing", "abschreibung", "prompt",
+const PREFER := ["firewall", "admin_rechte", "disketten", "zweiter_monitor", "kaffeemaschine", "ping", "aktenordner", "stechuhr",
+	"risikomatrix", "tacker", "saugroboter", "hypetrain", "tonerspur", "shell_skript", "tastatur", "wlan_repeater", "ergo_stuhl", "kopfhoerer", "kaffeetasse", "namensschild", "laserpointer",
+	"ram", "uptime", "bluescreen", "lan_kabel", "sprinkleranlage", "feueralarm", "stressball", "zwangsupdate", "standup", "deadline", "haftnotizen", "phishing", "abwerben", "abschreibung", "prompt",
 	"mate", "funkmaus", "quietscheente"]
 
 var game: Game
@@ -118,10 +124,16 @@ func steer() -> Vector2:
 	return _ring_keep(_around(_wish()))
 
 
-## Der Kreis um den Praktikanten draußen, solange er steht (InternRing), sonst null.
+## Der Kreis um den Praktikanten draußen, solange er steht (InternRing), sonst null. Rack 42 geht vor (Codex volle Runde
+## 16.12.2026): drinnen gilt der Kreis nicht (er liegt 50.000 Pixel weit weg), und will Rack 42 ihn zur Tür (_rack, etwa als
+## Ersatzspieler zu einem wartenden Kollegen), auch nicht; sonst schickten _wish und _ring_keep ihn zurück zum Praktikanten.
 func _ring() -> InternRing:
 	var internship := game.internship
-	return internship.ring if internship != null and internship.ring.active() else null
+	if internship == null or not internship.ring.active():
+		return null
+	if game.in_rack() or _rack(_me().position) != Vector2.INF:
+		return null
+	return internship.ring
 
 
 ## Praktikanten-Kreis: Aus dem Weg den Teil streichen, der aus dem Kreis hinausführte (er gleitet am Rand entlang statt
@@ -163,6 +175,9 @@ func _downed_mate() -> Player:
 ## fängt es an, und im Kreis hält _ring_keep ihn. Ist keiner zu holen, zum Merge-Request (_fetch). Vector2.ZERO, wo es
 ## nichts zu holen gibt.
 func _trek(p: Vector2) -> Vector2:
+	var rack := _rack(p)
+	if rack != Vector2.INF:
+		return rack
 	if _ring() != null:
 		return Vector2.ZERO
 	if game.interns_for_bots and game.intern_id != "" and game.intern_spot != Vector2.INF:
@@ -177,6 +192,27 @@ func _fetch(p: Vector2) -> Vector2:
 	if not game.merges_for_bots or game.merge_spot == Vector2.INF:
 		return Vector2.ZERO
 	var off := game.merge_spot - p
+	return off.normalized() if off.length() > 4.0 else Vector2.ZERO
+
+
+## Messreihen (Game.racks_for_bots): in Rack 42 hinein, drinnen beim Server bleiben, bis er gehalten oder gefallen ist, dann
+## zur Tür zurück. Drinnen immer (auch ohne Messreihe: wer hineingeht, kommt wieder heraus). Wartet ein Kollege auf der Tür
+## (Ersatzspieler im Online-Koop, Codex-Review PR #79), auch hin: Hinein geht es nur mit allen. Vector2.INF, wo Rack 42 nichts
+## will (dann gelten Praktikant und Merge-Request), Vector2.ZERO zum Bleiben.
+func _rack(p: Vector2) -> Vector2:
+	var rack := game.rack
+	if rack == null:
+		return Vector2.INF
+	if rack.inside:
+		# Wartet ein Kollege am Ausgang, mit hinaus (hinaus geht es nur mit allen, Codex-Review PR #79)
+		if rack.phase == Rack42.Phase.RUNNING and not rack.mate_waiting(_me(), Rack42.EXIT):
+			var off := Rack42.SERVER - p
+			return off.normalized() if off.length() > RACK_NEAR else Vector2.ZERO
+		var out := Rack42.EXIT - p
+		return out.normalized() if out.length() > 4.0 else Vector2.ZERO
+	if not rack.door_open() or not (game.racks_for_bots or rack.mate_waiting(_me())):
+		return Vector2.INF
+	var off := game.rack_spot - p
 	return off.normalized() if off.length() > 4.0 else Vector2.ZERO
 
 

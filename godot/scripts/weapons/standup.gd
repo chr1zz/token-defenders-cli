@@ -29,7 +29,7 @@ const UPGRADES := [{"damage": 8.0}, {"area": 0.2}, {"cooldown": -0.3}, {"damage"
 	{"damage": 12.0, "area": 0.15}]
 const EVOLVED := {"damage": 66.0, "cooldown": 2.8, "amount": 2, "area": 1.5, "knock": 16.0}
 ## Einzahl und Mehrzahl auf Deutsch, Englisch, Spanisch und Chinesisch
-const WORDS := ["Kreis", "Kreise", "circle", "circles", "círculo", "círculos", "个圈", "个圈", "roda", "rodas", "サークル", "サークル"]
+const WORDS := ["Kreis", "Kreise", "circle", "circles", "círculo", "círculos", "个圈", "个圈", "roda", "rodas", "輪", "輪"]
 ## Radius des Kreises (Pixel, mal Fläche); Sog am Rand (Pixel je Sekunde); so weit sieht Ilse nach einer Gruppe; so nahe
 ## an ihr liegt die Mitte höchstens (sonst zöge der Kreis die Horde auf sie)
 const FIELD := 44.0

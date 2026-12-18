@@ -154,13 +154,16 @@ func pierce() -> int:
 ## mit dem höchsten Wert zeigt auf den Schwerpunkt der Gegner darin und daneben. Ohne Gegner im Umkreis Vector2.ZERO.
 ## Über das Raster der Gegner (gibt es auch im Abbild, Enemies.replica_frame) und ohne Zufall: Online zielen Server und
 ## Gast mit denselben Regeln, und der Zufall der Runde bleibt, wie er ist. Mit Mauern zählt nur, wer frei zu treffen ist
-## (die Würfe enden an Wänden, Walls.SHOT).
-func crowd_direction(reach: float, near: float) -> Vector2:
+## (die Würfe enden an Wänden, Walls.SHOT). Mit shifted zählen beim Reality Shift (Metaverse) nur Gegner der eigenen Ebene
+## (Stechuhr: die anderen friert und trifft der Stempel nicht, Review PR #63).
+func crowd_direction(reach: float, near: float, shifted: bool = false) -> Vector2:
 	var enemies := game.enemies
 	var p := holder.position
 	var walls := game.walls
 	var walled := walls != null and walls.active()
-	var found := enemies.query_circle(p.x, p.y, reach, false)
+	var layer := game.bosses.shift_layer() if shifted else -1
+	# Auch über das Raster der Gegner hinaus (breite Fenster, Enemies.query_circle_wide)
+	var found := enemies.query_circle_wide(p.x, p.y, reach, false)
 	if found.is_empty():
 		return Vector2.ZERO
 	var weight := PackedFloat32Array()
@@ -177,7 +180,7 @@ func crowd_direction(reach: float, near: float) -> Vector2:
 		var oy := enemies.py[slot] - p.y
 		var d := sqrt(ox * ox + oy * oy)
 		# Steht einer genau auf der Figur, hat er keine Richtung
-		if d < 0.5:
+		if d < 0.5 or (layer >= 0 and enemies.phased(slot, layer)):
 			continue
 		if walled and not walls.clear(p, Vector2(enemies.px[slot], enemies.py[slot]), Walls.SHOT):
 			continue
@@ -203,6 +206,13 @@ func crowd_direction(reach: float, near: float) -> Vector2:
 	return toward.normalized()
 
 
+## Metaverse (WrapRule, Torus): das Abbild von p, das der Bildmitte am nächsten liegt; dort stehen die Gegner
+## (WrapRule.apply), und dort wird gezeichnet. Für Lagen, die eine Waffe sich merkt (Ursprung, Köpfe, Spur): Läuft die Figur
+## durchs Portal, springt die Bildmitte, die gemerkte Lage aber nicht. Ohne Torus p selbst; in und um Rack 42 auch (Game.fold).
+func near_view(p: Vector2) -> Vector2:
+	return p if game.wrap == null else game.fold(p, game.view_center())
+
+
 ## Blickrichtung der Figur (Player.facing, wohin sie zuletzt gelaufen ist) für Waffen, die nach ihr zeigen (Laserpointer,
 ## Reihen des Kanban-Boards). Im Abbild (Online-Koop) steht die Blickrichtung anderer Figuren nicht im Spielstand (nur links
 ## oder rechts): dort die Richtung, in die sich die Figur zuletzt um mehr als LOOK_MOVED bewegt hat. Jedes Bild aufrufen,
@@ -223,13 +233,15 @@ func look_dir() -> Vector2:
 ## to berührt, in der Reihenfolge des ersten Kontakts. So überspringt ein schnelles Geschoss niemanden, der zwischen zwei
 ## Schritten lag (Namensschild, Tacker). Eine Abfrage je Strecke (Kreis um ihre Mitte), dann der erste Punkt der Strecke im
 ## um r erweiterten Körper (Anteil der Strecke, 0, wenn es schon am Anfang berührt). Liefert die Zahl der Treffer; Plätze und
-## Anteile stehen in swept_slots und swept_t (gelten bis zum nächsten Aufruf).
-func swept_hits(from: Vector2, to: Vector2, r: float) -> int:
+## Anteile stehen in swept_slots und swept_t (gelten bis zum nächsten Aufruf). Mit wide auch über das Raster der Gegner
+## hinaus (Enemies.query_circle_wide), für Geschosse, die bis an die Kante eines breiten Bilds fliegen (Stressball).
+func swept_hits(from: Vector2, to: Vector2, r: float, wide: bool = false) -> int:
 	var enemies := game.enemies
 	var path := to - from
 	var length2 := path.length_squared()
 	var mid := (from + to) * 0.5
-	var found := enemies.query_circle(mid.x, mid.y, sqrt(length2) * 0.5 + r)
+	var reach := sqrt(length2) * 0.5 + r
+	var found := enemies.query_circle_wide(mid.x, mid.y, reach) if wide else enemies.query_circle(mid.x, mid.y, reach)
 	swept_count = 0
 	for slot in found:
 		var fx := from.x - enemies.px[slot]
@@ -263,7 +275,16 @@ func swept_hits(from: Vector2, to: Vector2, r: float) -> int:
 	return swept_count
 
 
-## Text für einen Stufenaufstieg aus den Änderungen, etwa „+1 Hieb, +5 Schaden“. words sind
+## Für Waffen, bei denen duration ein Faktor ist (Grund 1.0, wie lange etwas wirkt, Stechuhr und Toner-Spur): dieselben
+## Änderungen, die Wirkdauer aber als Anteil („+25 % Wirkdauer“) statt in Sekunden.
+static func duration_as_share(delta: Dictionary) -> Dictionary:
+	var result := {}
+	for key in delta:
+		result["linger" if key == "duration" else key] = delta[key]
+	return result
+
+
+## Text für einen Stufenaufstieg aus den Änderungen, etwa „+1 Hieb, +5 Schaden“ (Trenner aus Lang.list_separator). words sind
 ## Einzahl und Mehrzahl auf Deutsch, Englisch, Spanisch, Chinesisch (dort meist dasselbe Wort), Portugiesisch und Japanisch.
 static func describe_delta(delta: Dictionary, words: Array) -> String:
 	var parts: PackedStringArray = []
@@ -276,7 +297,9 @@ static func describe_delta(delta: Dictionary, words: Array) -> String:
 				parts.append(Lang.t("+%d %% Fläche") % roundi(value * 100.0))
 			"amount":
 				var offset: int = {"en": 2, "es": 4, "zh": 6, "pt": 8, "ja": 10}.get(Lang.current, 0)
-				parts.append("+%d %s" % [int(value), words[offset] if int(value) == 1 else words[offset + 1]])
+				var word: String = words[offset] if int(value) == 1 else words[offset + 1]
+				# Japanisch wie alle anderen Werte dort: erst das Wort, dann die Zahl („光線+1“, wie „貫通+1“)
+				parts.append("%s+%d" % [word, int(value)] if Lang.current == "ja" else "+%d %s" % [int(value), word])
 			"pierce":
 				parts.append(Lang.t("+%d Durchschlag") % int(value))
 			"cooldown":
@@ -285,6 +308,8 @@ static func describe_delta(delta: Dictionary, words: Array) -> String:
 				parts.append(Lang.t("+%d %% Tempo") % roundi(value * 100.0))
 			"duration":
 				parts.append(Lang.t("+%s s Dauer") % Fmt.num(value))
+			"linger":
+				parts.append(Lang.t("+%d %% Wirkdauer") % roundi(value * 100.0))
 			"tick":
 				parts.append(Lang.t("%s s schnellerer Takt") % Fmt.num(-value))
 			"knock":
@@ -295,4 +320,6 @@ static func describe_delta(delta: Dictionary, words: Array) -> String:
 				parts.append(Lang.t("+%d %% Schaden gegen Kompromittierte") % roundi(value * 100.0))
 			"hype":
 				parts.append(Lang.t("−%d Erledigte je Waggon") % roundi(-value))
-	return ", ".join(parts)
+			"cap":
+				parts.append(Lang.t("+%d gleichzeitig abgeworben") % roundi(value))
+	return Lang.list_separator().join(parts)

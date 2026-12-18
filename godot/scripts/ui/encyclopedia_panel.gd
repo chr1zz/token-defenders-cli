@@ -18,6 +18,10 @@ extends Control
 
 signal back_requested
 
+## Chinesisch und Japanisch: Stücke zu so vielen Zeichen fließen um (_sentence)
+const CJK_CHUNK := 2
+## Zeichen, die keine Zeile beginnen (Satzzeichen, kleine Kana, Dehnungsstrich)
+const CJK_NO_START := "、。，．・：；！？）」』】〕〉》ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ～…%"
 const GUARD_MS := 400
 ## Rand um die Tafel; auf breiten Schirmen ist sie höchstens so breit und steht mittig
 const MARGIN := 6.0
@@ -28,7 +32,7 @@ const STICK_DEAD := 0.25
 const PAGE := 0.8
 ## Breite der Bildspalte je Abschnitt: Bilder doppelt so groß wie im Spiel, Postkarten der Models einfach
 const PICTURE_WIDTH := {"heroes": 48, "weapons": 32, "evolutions": 32, "fusions": 32, "passives": 32, "sets": 104,
-	"enemies": 48, "bosses": 100, "maps": 128, "pickups": 48}
+	"enemies": 48, "bosses": 100, "maps": 128, "pickups": 48, "interns": 48}
 ## Gesperrtes ist nur gedämpft, kein Schatten wie in der Figurenwahl: Ein Nachschlagewerk versteckt nichts
 const LOCKED_TINT := Color(0.5, 0.5, 0.6)
 ## Aufleuchten nach einem Sprung
@@ -157,6 +161,8 @@ static func section_name(key: String) -> String:
 			return Lang.t("Bosse")
 		"maps":
 			return Lang.t("Orte")
+		"interns":
+			return Lang.t("Praktikanten")
 	return Lang.t("Fundstücke")
 
 
@@ -274,8 +280,8 @@ func _card(key: String, id: String, entry: Dictionary) -> PanelContainer:
 	card.add_child(row)
 	var locked := _locked(key, id)
 	# Der geheime Boss vor der ersten Begegnung: nur ein Schloss, „???“ und ein Hinweis
-	var secret: bool = locked and bool(entry.get("secret", false)) and _hidden(key, id)
-	row.add_child(_pictures(key, {"img": entry["lock"]} if secret else entry, locked and not secret))
+	var secret: bool = locked and (bool(entry.get("secret", false)) or key == "interns") and _hidden(key, id)
+	row.add_child(_pictures(key, {"img": entry["lock"]} if secret or (key == "interns" and not entry.has("img")) else entry, locked and not secret))
 	var lines := VBoxContainer.new()
 	# Wie umbrochene Zeilen im selben Label: 16 Pixel von Grundlinie zu Grundlinie
 	lines.add_theme_constant_override("separation", 0)
@@ -289,10 +295,15 @@ func _card(key: String, id: String, entry: Dictionary) -> PanelContainer:
 	head.add_child(UiTheme.label("???" if secret else _title(key, entry), 13, UiTheme.MUTED if locked else UiTheme.GOLD, true))
 	if secret:
 		var kind := "Geheimer Boss" if key == "bosses" else ("Geheimes Fundstück" if key == "pickups" else \
-			("Geheimer Gegenstand" if key == "passives" else "Geheime Waffe"))
+			("Geheimer Gegenstand" if key == "passives" else ("Noch nicht gefunden" if key == "interns" else "Geheime Waffe")))
 		head.add_child(UiTheme.label(Lang.t(kind), 13, UiTheme.MUTED))
 	elif locked:
 		head.add_child(UiTheme.label(Lang.t("gesperrt"), 13, UiTheme.MUTED))
+	if secret and key == "interns":
+		# Wo er sitzt, verrät schon das Gerücht in der Runde: Fundort mit Verweis, dazu der Hinweis
+		lines.add_child(_sentence(Lang.t("Fundort: %s"), [_link("maps", entry["map"], entry["place"])]))
+		lines.add_child(_prose(entry["hint"], UiTheme.GOLD))
+		return card
 	if secret and key != "bosses":
 		lines.add_child(_prose(entry["hint"], UiTheme.GOLD))
 		return card
@@ -389,6 +400,13 @@ func _card(key: String, id: String, entry: Dictionary) -> PanelContainer:
 				lines.add_child(_sentence(Lang.t("Endboss um 16 Uhr: %s"), [finale]))
 			if locked:
 				lines.add_child(_text(Unlocks.map_hint(id), UiTheme.GOLD))
+		"interns":
+			lines.add_child(_text(str(entry["title"]), UiTheme.MUTED))
+			var aura := _text(Lang.t("Aura: %s") % entry["aura"], Interns.get_intern(id)["color"])
+			lines.add_child(aura)
+			lines.add_child(_prose(entry["text"], UiTheme.MUTED))
+			lines.add_child(_sentence(Lang.t("Fundort: %s"), [_link("maps", entry["map"], entry["place"])]))
+			lines.add_child(_text(Lang.t("Gefunden: im Charakterbildschirm als Kollege wählbar."), UiTheme.GREEN))
 		_:
 			lines.add_child(_prose(entry["text"], UiTheme.MUTED))
 	return card
@@ -422,14 +440,17 @@ func _locked(key: String, id: String) -> bool:
 		"passives":
 			# Das Offshore-Konto erst nach dem Fund
 			return id in Items.SECRET_PASSIVES and not Unlocks.offshore_found()
+		"interns":
+			# Erst gefunden (mit „Alles entsperren“ alle)
+			return not Interns.is_found(id)
 	return false
 
 
 ## Gesperrt und dazu ganz verborgen („???“ statt Name und Bild): Bosse vor der ersten Begegnung, die geheime Waffe vor
-## ihrem Fund, das Offshore-Konto und sein Koffer vor dem Fund.
+## ihrem Fund, das Offshore-Konto und sein Koffer vor dem Fund, Praktikanten vor ihrem Fund.
 func _hidden(key: String, id: String) -> bool:
 	match key:
-		"bosses", "passives":
+		"bosses", "passives", "interns":
 			return true
 		"pickups":
 			return id == "schliessfach" or not Unlocks.weapon_ready(Items.SECRET[0])
@@ -547,10 +568,14 @@ func _prose(text: String, color: Color) -> Label:
 
 
 ## Satz mit Verweisen: Jedes %s im (schon übersetzten) Satz wird der nächste Verweis. Die Wörter fließen einzeln um; was
-## ohne Leerzeichen an einem Verweis hängt (Satzzeichen), bleibt bei ihm.
+## ohne Leerzeichen an einem Verweis hängt (Satzzeichen), bleibt bei ihm. Chinesisch und Japanisch kennen keine
+## Leerzeichen: Dort fließt der Text in Stücken zu CJK_CHUNK Zeichen um (ohne Lücke dazwischen), Satzzeichen und kleine
+## Kana bleiben am Stück davor (bis 09.12.2026 war der ganze Satz ein Stück und machte die Enzyklopädie auf Japanisch
+## breiter als das Bild, gefunden mit tools/textcheck.gd --raender=1).
 func _sentence(template: String, links: Array) -> HFlowContainer:
+	var cjk := Lang.cjk()
 	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", _space_width())
+	flow.add_theme_constant_override("h_separation", 0 if cjk else _space_width())
 	flow.add_theme_constant_override("v_separation", 0)
 	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -568,14 +593,28 @@ func _sentence(template: String, links: Array) -> HFlowContainer:
 			next += 1
 			k += 2
 			continue
-		if template[k] == " ":
+		var c := template[k]
+		if c == " ":
+			if cjk:
+				word += c
 			if word != "":
 				groups[-1].append(word)
 				word = ""
 			if not (groups[-1] as Array).is_empty():
 				groups.append([])
+		elif cjk and c.unicode_at(0) > 0x2FF and not c in CJK_NO_START and _cjk_run(word) >= CJK_CHUNK:
+			# Neues Stück: Was bisher da ist, endet hier
+			groups[-1].append(word)
+			word = ""
+			groups.append([])
+			word = c
+		elif cjk and c.unicode_at(0) > 0x2FF and not c in CJK_NO_START and not (groups[-1] as Array).is_empty() \
+				and word == "" and groups[-1][-1] is Control:
+			# Nach einem Verweis darf umgebrochen werden
+			groups.append([])
+			word = c
 		else:
-			word += template[k]
+			word += c
 		k += 1
 	if word != "":
 		groups[-1].append(word)
@@ -590,6 +629,16 @@ func _sentence(template: String, links: Array) -> HFlowContainer:
 				glued.add_child(_piece(part))
 			flow.add_child(glued)
 	return flow
+
+
+## CJK-Zeichen am Ende eines Worts (lateinische Wörter darin wie „Ping“ zählen nicht)
+static func _cjk_run(word: String) -> int:
+	var count := 0
+	for i in range(word.length() - 1, -1, -1):
+		if word.unicode_at(i) <= 0x2FF:
+			break
+		count += 1
+	return count
 
 
 func _piece(part: Variant) -> Control:
@@ -803,8 +852,12 @@ func _mark_tabs() -> void:
 			tab.add_theme_stylebox_override("normal", _slim_styles["normal"])
 
 
-## Knöpfe der Abschnitte: wie alle Knöpfe (UiTheme), aber flacher, damit zehn auch auf 320 Pixel Höhe passen.
+## Knöpfe der Abschnitte: wie alle Knöpfe (UiTheme), aber flacher, damit alle elf auch auf 320 Pixel Höhe passen. Seit
+## den Praktikanten (elfter Abschnitt) in der engen Schrift der Karten (OptionCard.font, 17 statt 22 Pixel Zeilenhöhe):
+## Sonst stand der letzte Reiter in den lateinischen Sprachen bei 600 × 320 unter dem Bildrand (Review zu #53).
 static func _slim(button: Button) -> void:
+	button.add_theme_font_override("font", OptionCard.font("regular"))
+	button.add_theme_font_size_override("font_size", OptionCard.font_size("regular"))
 	if _slim_styles.is_empty():
 		var theme := UiTheme.make()
 		for state in ["normal", "hover", "pressed", "disabled", "focus"]:

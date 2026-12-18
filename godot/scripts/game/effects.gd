@@ -145,6 +145,12 @@ func poof(x: float, y: float) -> void:
 		_part(PAPER, x, y - 6.0, game.rng.randf_range(-50.0, 50.0), game.rng.randf_range(-110.0, -60.0), 0.7)
 
 
+## Nur die Staubwolke, ohne Papierfetzen und ohne game.rng: für Effekte, die Gast und Server verschieden sehen (Stressball
+## an der eigenen Bildkante), sonst verschöbe die Kamera den Spielzufall (11. Codex-Durchgang).
+func puff(x: float, y: float) -> void:
+	_part(POOF, x, y, 0.0, -8.0, 0.32)
+
+
 func drop(x: float, y: float) -> void:
 	_part(DROP, x, y, game.rng.randf_range(-15.0, 15.0), game.rng.randf_range(-20.0, 10.0), 0.45)
 

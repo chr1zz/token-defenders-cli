@@ -18,7 +18,9 @@ class_name Characters
 ## und Svenja (Haftnotiz-Minen); was nur für die zehn bisherigen gilt, steht in STAFF. Domir (Phishing-Mail, Wunsch von
 ## chrizz, 03.11.2026) war nie geplant: die erste ganz neue Figur, gleich spielbar, hinten angehängt. Danach Ilse (Daily
 ## Stand-up, Zweig ilse-ben-rosa, 05.12.2026), Rosa (Deadline) und Ben (Saugroboter, beide ebenda), vorher geplant, auf
-## ihrem Platz. Henno (Hype-Train, ebenda, 05.12.2026) ist wie Domir ganz neu: hinten angehängt.
+## ihrem Platz. Henno (Hype-Train, ebenda, 05.12.2026) ist wie Domir ganz neu: hinten angehängt. Danach Yusuf (Stechuhr),
+## Jannik (Abwerben) und Malte (Toner-Spur), Zweig figuren-yjm, 13.12.2026, vorher geplant, auf ihrem Platz. Danach Okan
+## (Sprinkleranlage), Greta (Feueralarm) und Mia (Stressball), Zweig figuren-ogm, 13.12.2026, vorher geplant, auf ihrem Platz.
 ##
 ## aware: weniger Schaden durch Würfe und Geschosse der Gegner (Game.THROWN; Domir, „Erkennt Angriffe“).
 ## sprint: so viel schneller unter Player.SPRINT_AT Leben (Player.speed_mult; Rosa, „Endspurt“).
@@ -99,14 +101,28 @@ const LIST := [
 		"hp": 90.0, "move": 1.1, "growth": 0.15,
 		"perks": ["+15 % Tokens", "+10 % Lauftempo"],
 		"text": "Zwanzig Stunden die Woche, hundert Prozent Einsatz. Ihr Namensschild kennt jede Tür."},
-	{"id": "okan", "name": "Okan", "role": "Haustechnik", "group": "schatten", "planned": true, "idea": "Sprinkleranlage",
-		"perks": [], "text": "Repariert alles, was tropft, brummt oder klemmt, und weiß, wo die Sprinkler sitzen."},
-	{"id": "greta", "name": "Greta", "role": "Sicherheitsbeauftragte", "group": "schatten", "planned": true, "idea": "Feueralarm",
-		"perks": [], "text": "Probt den Feueralarm öfter als nötig. Wenn sie ruft, räumt sich das Büro von selbst."},
-	{"id": "yusuf", "name": "Yusuf", "role": "Controller", "group": "schatten", "planned": true, "idea": "Stechuhr",
-		"perks": [], "text": "Zählt jede Minute und jede Überstunde. An seiner Stechuhr kommt keiner vorbei."},
-	{"id": "mia", "name": "Mia", "role": "Social Media", "group": "schatten", "planned": true, "idea": "Stressball",
-		"perks": [], "text": "Postet schneller, als die Finance Bros löschen können. Ihr Stressball ist längst viral."},
+	# Spielbar nach Malte (vorher geplant, Zweig figuren-ogm), Platz in der Liste unverändert: zäh im Blaumann (Rüstung) und
+	# mit größerem Regenkreis, dafür etwas langsamer
+	{"id": "okan", "name": "Okan", "role": "Haustechnik", "group": "schatten", "weapon": "sprinkleranlage",
+		"hp": 110.0, "move": 0.95, "armor": 1.0, "area": 0.1,
+		"perks": ["Blaumann: +1 Rüstung", "+10 % Fläche"],
+		"text": "Repariert alles, was tropft, brummt oder klemmt, und weiß, wo die Sprinkler sitzen."},
+	# Ebenso, nach Okan (nicht die Praktikantin Greta, die Spukgestalt der Fabrik: eigene Liste Interns): Ersthelferin
+	# (Erholung) mit Warnweste (Rüstung)
+	{"id": "greta", "name": "Greta", "role": "Sicherheitsbeauftragte", "group": "schatten", "weapon": "feueralarm",
+		"hp": 100.0, "move": 1.0, "recovery": 0.25, "armor": 1.0,
+		"perks": ["Ersthelferin: +0,25 Gesundheit je Sekunde", "Warnweste: +1 Rüstung"],
+		"text": "Probt den Feueralarm öfter als nötig. Wenn sie ruft, räumt sich das Büro von selbst."},
+	# Spielbar nach Henno (vorher geplant, Zweig figuren-yjm), Platz in der Liste unverändert: pünktlich (Wirkdauer, länger
+	# eingefroren) und mit Glück beim Abrechnen
+	{"id": "yusuf", "name": "Yusuf", "role": "Controller", "group": "schatten", "weapon": "stechuhr",
+		"hp": 100.0, "move": 1.0, "duration": 0.15, "luck": 0.1,
+		"perks": ["Pünktlich: +15 % Wirkdauer", "+10 % Glück"],
+		"text": "Zählt jede Minute und jede Überstunde. An seiner Stechuhr kommt keiner vorbei."},
+	# Ebenso, nach Greta: flink, und was in ihrer Reichweite liegt, sammelt sie ein
+	{"id": "mia", "name": "Mia", "role": "Social Media", "group": "schatten", "weapon": "stressball",
+		"hp": 90.0, "move": 1.1, "magnet": 0.25,
+		"perks": ["Reichweite: +25 % Sammelradius", "+10 % Lauftempo"], "text": "Postet schneller, als die Finance Bros löschen können. Ihr Stressball ist längst viral."},
 	# Ebenso, mit Leonie: zäh und gemütlich, geht nahe heran, und die Hauspost findet er überall
 	{"id": "hendrik", "name": "Hendrik", "role": "Poststelle", "group": "schatten", "weapon": "tacker",
 		"hp": 110.0, "move": 0.95, "armor": 1.0, "magnet": 0.25,
@@ -126,10 +142,13 @@ const LIST := [
 	# Spielbar nach Domir (vorher geplant), Platz in der Liste unverändert: hält die Timebox (Abklingzeit) und bleibt gelassen
 	{"id": "ilse", "name": "Ilse", "role": "Agile Coach", "group": "schatten", "weapon": "standup",
 		"hp": 100.0, "move": 1.0, "cooldown": 0.1, "recovery": 0.2,
-		"perks": ["Timeboxing: −10 % Abklingzeit", "Achtsam: +0,2 Gesundheit je Sekunde"],
+		"perks": ["Timeboxing: −10 % Abklingzeit", "Achtsam: +0,2 Leben je Sekunde"],
 		"text": "Moderiert das Daily, auch wenn keiner will. Nach fünfzehn Minuten ist Schluss, mit Knall."},
-	{"id": "jannik", "name": "Jannik", "role": "Headhunter", "group": "schatten", "planned": true, "idea": "Abwerben",
-		"perks": [], "text": "Ruft dreimal am Tag an und hat für jeden ein besseres Angebot, sogar für Finance Bros."},
+	# Ebenso, mit Yusuf: flink und gut vernetzt (mehr Tokens), hält aber wenig aus
+	{"id": "jannik", "name": "Jannik", "role": "Headhunter", "group": "schatten", "weapon": "abwerben",
+		"hp": 95.0, "move": 1.1, "growth": 0.1,
+		"perks": ["Netzwerker: +10 % Tokens", "+10 % Lauftempo"],
+		"text": "Ruft dreimal am Tag an und hat für jeden ein besseres Angebot, sogar für Finance Bros."},
 	{"id": "deniz", "name": "Deniz", "role": "Pressestelle", "group": "schatten", "planned": true, "idea": "Out-of-Office-Schild",
 		"perks": [], "text": "Hat für alles eine Stellungnahme und für den Rest ein Abwesenheitsschild."},
 	{"id": "fiona", "name": "Fiona", "role": "Einkauf", "group": "schatten", "planned": true, "idea": "Firmenkreditkarte",
@@ -138,8 +157,11 @@ const LIST := [
 		"perks": [], "text": "Hält jede Schulung, ob Brandschutz oder Datenschutz, mit Zeigestock und vielen Folien."},
 	{"id": "elif", "name": "Elif", "role": "Logistik", "group": "schatten", "planned": true, "idea": "Lieferdrohne",
 		"perks": [], "text": "Weiß immer, wo ein Paket gerade ist. Ihre Lieferungen kommen pünktlich, auch von oben."},
-	{"id": "malte", "name": "Malte", "role": "Druckerbeauftragter", "group": "schatten", "planned": true, "idea": "Toner-Spur",
-		"perks": [], "text": "Der Einzige, der mit dem Drucker im dritten Stock reden kann. Hinterlässt überall Tonerspuren."},
+	# Ebenso, mit Yusuf: Großformat (breitere Spur), langsamer, aber zäh
+	{"id": "malte", "name": "Malte", "role": "Druckerbeauftragter", "group": "schatten", "weapon": "tonerspur",
+		"hp": 115.0, "move": 0.95, "area": 0.15,
+		"perks": ["Großformat: +15 % Fläche", "Langsamer, aber zäh"],
+		"text": "Der Einzige, der mit dem Drucker im dritten Stock reden kann. Hinterlässt überall Tonerspuren."},
 	# Spielbar nach Ilse (vorher geplant), Platz in der Liste unverändert: wenig Leben (Risiko-Waffe), Endspurt unter 30 %
 	{"id": "rosa", "name": "Rosa", "role": "Product Owner", "group": "schatten", "weapon": "deadline",
 		"hp": 95.0, "move": 1.0, "sprint": 0.15,
@@ -148,7 +170,7 @@ const LIST := [
 	# Seit 0.21 spielbar (vorher geplant): Platz in der Liste bleibt, wie bei allen anderen
 	{"id": "john", "name": "John", "role": "Cybersecurity-Berater", "group": "schatten", "weapon": "risikomatrix",
 		"hp": 100.0, "move": 1.0, "recovery": 0.3, "luck": 0.1,
-		"perks": ["+0,3 Gesundheit je Sekunde", "+10 % Glück"],
+		"perks": ["+0,3 Leben je Sekunde", "+10 % Glück"],
 		"text": "Findet in jedem System eine Lücke und in jedem Meeting ein rotes Feld. Lächelt trotzdem."},
 	# Ganz neu (Wunsch von chrizz, 03.11.2026), nie geplant, gleich spielbar: Ruderer-Kreuz, blond mit Bart, erkennt
 	# Angriffe, bevor sie einschlagen

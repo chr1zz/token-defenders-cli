@@ -87,6 +87,15 @@ var committed := {}
 var closing_run := ""
 var board: Leaderboard
 var board_status: Label
+## Was zuletzt an die Bestenliste ging (_board_start): Kennung (Runde, dazu „/ue“ für die Überstunden) und Ergebnis. Der
+## Eintrag geht schon beim Verbuchen los (commit, commit_overtime), nicht erst mit dem Fenster: Dazwischen steht der
+## Rückblick, bis „Weiter“ gedrückt wird (Codex-Review zu #75); wer dort schließt, verlöre sonst den Eintrag, und über
+## einen Monatswechsel landete derselbe Feierabend in zwei Monatslisten. open schickt ihn dann nicht noch einmal.
+var _board_key := ""
+var _board_result: Dictionary = {}
+## Nummer der zuletzt gestellten Anfrage (Leaderboard.submit, 0: keine): Platz, „später“ und Fehler zählen nur für sie
+## (_current), auch im Tagesauftrag, wo Feierabend und Überstunden dieselbe Runde und Liste haben
+var _board_request := 0
 var name_row: HBoxContainer
 var name_edit: LineEdit
 ## Die Runde (setzt das Hud): für Überstunden
@@ -163,6 +172,7 @@ func _ready() -> void:
 	board = Leaderboard.new()
 	board.listed.connect(_listed)
 	board.failed.connect(_failed)
+	board.delayed.connect(_delayed)
 	add_child(board)
 	board_status = UiTheme.label("", 13, UiTheme.MUTED)
 	board_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -347,7 +357,7 @@ func open(result_: Dictionary) -> void:
 	var names := {"time": "Zeit", "level": "Stufe", "kills": "Finance Bros", "tokens": "Tokens"}
 	var improved: Array = result.get("records", [])
 	var best_before: Dictionary = result.get("best_before", {})
-	var listed := ", ".join(improved.map(func(key: String) -> String: return _glue(Lang.t(names[key]))))
+	var listed := Lang.list_separator().join(improved.map(func(key: String) -> String: return _glue(Lang.t(names[key]))))
 	if "time" in improved and float(best_before.get("time", 0.0)) > 0.0 and not won:
 		listed += " " + _glue(Lang.t("(vorher %s Uhr)") % Fmt.clock(float(best_before["time"])))
 	records.text = Lang.t("Neue Bestleistung: %s") % listed if not improved.is_empty() else ""
@@ -364,7 +374,8 @@ func open(result_: Dictionary) -> void:
 	cache_line.text = Lang.t("+%s Token-Cache fürs Upskilling") % Fmt.integer(earned)
 	cache_line.visible = earned > 0
 	_cache_earned = earned
-	cache_parts.text = _cache_parts(result.get("cache_parts", {}), earned, int(result.get("cache", earned)))
+	cache_parts.text = _cache_parts(result.get("cache_parts", {}), earned, int(result.get("cache", earned)),
+		int(booked.get("full", earned)))
 	cache_parts.visible = earned > 0 and cache_parts.text != ""
 	_show_achievements(booked["fresh"])
 	_show_unlocks(booked["opened"])
@@ -383,24 +394,9 @@ func open(result_: Dictionary) -> void:
 	tip_line.text = _tip() if int(booked["streak"]) >= 3 else ""
 	tip_line.visible = tip_line.text != ""
 	_show_offer(booked, effort["id"])
-	# Bestenliste: mit gemerktem Spitznamen gleich eintragen, sonst danach fragen; manche Runden nicht (board_refusal)
-	var refusal := board_refusal(result)
-	board_status.visible = Leaderboard.available() or refusal != ""
-	name_row.visible = false
-	board_status.add_theme_color_override("font_color", UiTheme.MUTED)
-	if refusal != "":
-		board_status.text = refusal
-	elif Leaderboard.on_steam():
-		board_status.text = Lang.t("Wird eingetragen …")
-		board.submit(result, "")
-	elif Leaderboard.available():
-		var nickname := Leaderboard.nickname()
-		if nickname != "":
-			board_status.text = Lang.t("Wird eingetragen …")
-			board.submit(result, nickname)
-		else:
-			board_status.text = Lang.t("Spitzname eingeben, dann steht die Runde in der Bestenliste:")
-			name_row.visible = true
+	# Bestenliste: ging beim Verbuchen schon los (Zeile und Antwort stehen dann schon da), sonst jetzt
+	if _board_key == "" or _board_key != _board_key_of(result):
+		_board_start(result)
 	_apply_modes(booked)
 	_reset_verdict()
 	_fit()
@@ -412,6 +408,39 @@ func open(result_: Dictionary) -> void:
 	_plan_reveal()
 
 
+## Bestenliste: mit gemerktem Spitznamen (unter Steam ohne) gleich eintragen, sonst im Fenster danach fragen; manche
+## Runden nicht (board_refusal, steht dann im Fenster). Je Runde und Teil einmal (_board_key).
+func _board_start(result_: Dictionary) -> void:
+	_board_key = _board_key_of(result_)
+	_board_result = result_
+	_board_request = 0
+	var refusal := board_refusal(result_)
+	board_status.visible = Leaderboard.available() or refusal != ""
+	name_row.visible = false
+	board_status.add_theme_color_override("font_color", UiTheme.MUTED)
+	if refusal != "":
+		board_status.text = refusal
+	elif Leaderboard.on_steam():
+		board_status.text = Lang.t("Wird eingetragen …")
+		_board_request = board.submit(result_, "")
+	elif Leaderboard.available():
+		var nickname := Leaderboard.nickname()
+		if nickname != "":
+			board_status.text = Lang.t("Wird eingetragen …")
+			_board_request = board.submit(result_, nickname)
+		else:
+			board_status.text = Lang.t("Spitzname eingeben, dann steht die Runde in der Bestenliste:")
+			name_row.visible = true
+
+
+## Runde und Teil (Arbeitstag oder Überstunden) für _board_key; ohne Kennung der Runde leer (dann jedes Mal).
+static func _board_key_of(result_: Dictionary) -> String:
+	var run_id := str(result_.get("run_id", ""))
+	if run_id == "":
+		return ""
+	return run_id + ("/ue" if result_.has("overtime") else "")
+
+
 ## Was beim Öffnen den Fokus bekommt: die Urteilszeile als Ganzes, ohne vorgewählten Knopf (Wunsch von chrizz: die
 ## Knöpfe zuerst im Fokus, aber wer Enter oder A durchdrückt, soll kein Urteil abgeben); ohne Urteil, nach einer Wahl oder
 ## übersprungen Nochmal.
@@ -421,8 +450,10 @@ func focus_target() -> Control:
 
 ## Warum eine Runde nicht in die Bestenliste kommt (steht dann im Fenster), leer, wenn sie hinein darf: mit Testtasten
 ## gar nicht (es zählt nichts), Koop- und Online-Runden nicht (online auch allein in einem Raum: wie im Koop gibt es
-## keine Bestleistung), Effort niedrig nicht (außer im Tagesauftrag mit seiner eigenen Liste).
+## keine Bestleistung), Effort niedrig nicht (außer im Tagesauftrag mit seiner eigenen Liste), im Presse-Modus keine.
 static func board_refusal(result_: Dictionary) -> String:
+	if Presse.aktiv():
+		return Lang.t("Presse-Version: keine Bestenliste.")
 	if bool(result_.get("cheated", false)):
 		return Lang.t("Mit Testtasten zählt die Runde nicht.")
 	if bool(result_.get("coop", false)):
@@ -531,8 +562,8 @@ func _spans_for(key: String) -> Array[Vector2i]:
 	return spans
 
 
-## Wo die Teile einer Aufzählung im Text stehen (Zeichen von … bis …, ohne Trenner): hinter dem „%s“ der Vorlage, durch „, “
-## getrennt; tail hängt ohne Trenner an („ und 3 weitere“). Für EndReveal.pop.
+## Wo die Teile einer Aufzählung im Text stehen (Zeichen von … bis …, ohne Trenner): hinter dem „%s“ der Vorlage, durch
+## Lang.list_separator() getrennt; tail hängt ohne Trenner an („ und 3 weitere“). Für EndReveal.pop.
 static func _spans_of(template: String, parts: Array, tail: String = "") -> Array[Vector2i]:
 	var spans: Array[Vector2i] = []
 	var at := template.find("%s")
@@ -540,7 +571,7 @@ static func _spans_of(template: String, parts: Array, tail: String = "") -> Arra
 		return spans
 	for k in parts.size():
 		if k > 0:
-			at += 2
+			at += Lang.list_separator().length()
 		spans.append(Vector2i(at, at + str(parts[k]).length()))
 		at += str(parts[k]).length()
 	if tail != "":
@@ -553,7 +584,7 @@ func _show_achievements(fresh: Array) -> void:
 	var titles := PackedStringArray(fresh.slice(0, 2).map(func(id: String) -> String: return _glue(Lang.t(Achievements.get_entry(id)["name"]))))
 	var more := Lang.t(" und %d weitere") % (fresh.size() - 2) if fresh.size() > 2 else ""
 	var template := Lang.t("Neue Erfolge: %s")
-	achievements_line.text = template % (", ".join(titles) + more)
+	achievements_line.text = template % (Lang.list_separator().join(titles) + more)
 	achievements_line.visible = not fresh.is_empty()
 	_spans["achievements"] = _spans_of(template, Array(titles), more)
 
@@ -568,7 +599,7 @@ func _show_frames(frames: Array) -> void:
 		if top == "" or Efforts.index_of(effort) > Efforts.index_of(top):
 			top = effort
 	var template := Lang.t("Neuer Rahmen: %s")
-	frames_line.text = template % ", ".join(names)
+	frames_line.text = template % Lang.list_separator().join(names)
 	_spans["frames"] = _spans_of(template, Array(names))
 	frames_line.add_theme_color_override("font_color", Efforts.color(top) if top != "" else UiTheme.GREEN)
 	frames_line.visible = not frames.is_empty()
@@ -578,7 +609,7 @@ func _show_frames(frames: Array) -> void:
 func _show_unlocks(opened: Array) -> void:
 	var names := PackedStringArray(opened.map(func(name: String) -> String: return _glue(name)))
 	var template := Lang.t("Freigeschaltet: %s")
-	unlocks_line.text = template % ", ".join(names)
+	unlocks_line.text = template % Lang.list_separator().join(names)
 	unlocks_line.visible = not opened.is_empty()
 	_spans["unlocks"] = _spans_of(template, Array(names))
 
@@ -709,8 +740,10 @@ func background_ready() -> bool:
 
 
 ## Woraus sich der Token-Cache zusammensetzt: eingesammelt, Arbeitszeit, Feierabend, dann die Faktoren
-## (Skonto, Effort, Spesenkonto: was Profile beim Gutschreiben dazurechnet). Leer ohne Angaben.
-func _cache_parts(parts: Dictionary, earned: int, cache: int) -> String:
+## (Skonto, Effort, Spesenkonto: was Profile beim Gutschreiben dazurechnet). Leer ohne Angaben. full ist der Betrag mit
+## Spesenkonto vor der Obergrenze des Servers (Profile.RUN_MAX); liegt earned darunter, steht die Grenze dabei, und das
+## Spesenkonto kommt aus full, nicht aus dem gekappten Betrag (Review PR #71).
+func _cache_parts(parts: Dictionary, earned: int, cache: int, full: int = -1) -> String:
 	if parts.is_empty():
 		return ""
 	# Jeder Posten unteilbar (Zahl und Wort bleiben zusammen), umbrochen wird nur zwischen den Posten
@@ -729,8 +762,12 @@ func _cache_parts(parts: Dictionary, earned: int, cache: int) -> String:
 		factors.append(_glue(Lang.t("Modifier %s") % Fmt.percent(float(parts["modifier"]))))
 	if not is_equal_approx(float(parts.get("effort", 1.0)), 1.0):
 		factors.append(_glue(Lang.t("Effort ×%s") % Fmt.num(float(parts["effort"]), 2)))
-	if earned > cache and cache > 0:
-		factors.append(_glue(Lang.t("Spesenkonto %s") % Fmt.percent(float(earned) / float(cache) - 1.0)))
+	if full < 0:
+		full = earned
+	if full > cache and cache > 0:
+		factors.append(_glue(Lang.t("Spesenkonto %s") % Fmt.percent(float(full) / float(cache) - 1.0)))
+	if earned < full:
+		factors.append(_glue(Lang.t("höchstens %s je Runde") % Fmt.integer(Profile.RUN_MAX)))
 	if not factors.is_empty():
 		text += NBSP + "· " + (NBSP + "· ").join(factors)
 	return text
@@ -761,8 +798,11 @@ func commit(result_: Dictionary) -> Dictionary:
 	var members: Array = [team[me]] if online and me < team.size() else team
 	var trained := members.any(func(member: Dictionary) -> bool: return bool(member.get("trained", false)))
 	var earned := 0
+	var full := 0
 	if Profile.main != null and result_.has("cache") and not cheated:
 		earned = Profile.main.credit(run_id, int(result_["cache"]))
+		# Vor der Obergrenze (Profile.RUN_MAX): für das Spesenkonto in der Aufschlüsselung
+		full = maxi(earned, Profile.with_expenses(int(result_["cache"]))) if earned > 0 else 0
 	# Erfolge: allein und im Koop an einem Gerät zählen alle Figuren, online die eigene. Neu ist auch,
 	# was das Gutschreiben eben freigeschaltet hat (Token-Cache insgesamt). Im Tagesauftrag keine aus der Runde und keine
 	# Statistik (Daily); Erfolge des Kontos hängen am Konto, sie kommen mit dem Token-Cache auch dort (Profile.changed)
@@ -802,13 +842,14 @@ func commit(result_: Dictionary) -> Dictionary:
 	# Ein Ergebnis mit Überstunden ist nicht der Stand von 17 Uhr (kommt nur, wenn der Feierabend hier nicht verbucht war)
 	closing_run = run_id if not result_.has("overtime") else ""
 	# Frühe Tode in Folge: Effort niedrig anbieten (zählt nicht im Tagesauftrag, online und mit Testtasten)
-	committed = {"earned": earned, "fresh": fresh, "opened": opened, "frames": frames, "streak": streak,
+	committed = {"earned": earned, "full": full, "fresh": fresh, "opened": opened, "frames": frames, "streak": streak,
 		"offer": EffortOffer.after_run(result_)}
 	if not day.is_empty() and not cheated:
 		committed["daily_best"] = Daily.remember(str(day.get("key", "")), result_)
 	# Rundenstatistik für die Abstimmung (abschaltbar in der Bestenliste), gleich mit dem Stand von 17 Uhr; Überstunden
 	# kommen als Nachtrag (commit_overtime)
 	RunLog.submit(result_, committed)
+	_board_start(result_)
 	return committed
 
 
@@ -927,7 +968,7 @@ static func _names(team: Array) -> String:
 		names.append(str(member["hero_name"]))
 	if names.size() < 2:
 		return "".join(names)
-	return ", ".join(names.slice(0, names.size() - 1)) + Lang.t(" und ") + names[names.size() - 1]
+	return Lang.list_separator().join(names.slice(0, names.size() - 1)) + Lang.t(" und ") + names[names.size() - 1]
 
 
 ## Eine Zeile je Waffe: Bild, Name, Stufe und Schaden; compact (Koop) nur Bild, Name und Schaden.
@@ -956,6 +997,14 @@ func _weapon_rows(parent: Container, weapons: Array, compact: bool) -> void:
 
 
 func _enter() -> void:
+	# Darf die Runde (noch) hinein? Testtasten zählen auch erst in den Überstunden gedrückt
+	var refusal := board_refusal(result)
+	if refusal != "":
+		name_row.visible = false
+		board_status.add_theme_color_override("font_color", UiTheme.MUTED)
+		board_status.text = refusal
+		_fit()
+		return
 	var nickname := Leaderboard.clean_name(name_edit.text)
 	if nickname == "":
 		name_edit.grab_focus()
@@ -963,7 +1012,8 @@ func _enter() -> void:
 	Settings.write("spitzname", nickname)
 	name_row.visible = false
 	board_status.text = Lang.t("Wird eingetragen …")
-	board.submit(result, nickname)
+	_board_result = result
+	_board_request = board.submit(result, nickname)
 	_fit()
 
 
@@ -972,14 +1022,23 @@ func _enter() -> void:
 ## „Mitarbeiter des Monats“ gibt es für einen Platz unter den ersten zehn der normalen Liste der Karte, auch für den
 ## Eintrag nach Überstunden, der dort mit den Werten von 17 Uhr steht (map_place; so zählt er auch, wenn der Spitzname
 ## erst danach kam). Die eigenen Listen der Überstunden und des Tagesauftrags zählen dafür nicht.
-func _listed(_entries: Array, place: int, total: int, kind: String, map_place: int) -> void:
+func _listed(_entries: Array, place: int, total: int, kind: String, map_place: int, request: int) -> void:
 	var normal := place if kind == "karte" else map_place
 	if normal >= 1 and normal <= 10:
 		Achievements.unlock("LEADERBOARD_TOP10")
-	# Verspätete Antwort für eine andere Liste als die des Ergebnisses im Fenster: nur der Erfolg
-	if kind != Leaderboard.kind_for(result):
+	# Verspätete Antwort auf eine frühere Anfrage oder für eine andere Liste (unter Steam der stille Feierabend nach
+	# Überstunden): nur der Erfolg
+	if not _current(kind, request):
 		return
-	var model := Maps.place(Maps.get_map(str(result.get("map", "buero"))))
+	var model := Maps.place(Maps.get_map(str(_board_result.get("map", "buero"))))
+	name_row.visible = false
+	# Ohne Platz (Steam meldet Rang 0, wenn der Wert den eigenen Bestwert nicht schlägt; der Server 0, wenn der Eintrag
+	# nicht in der Liste steht): kein „Platz 0 von N“
+	if place <= 0:
+		board_status.add_theme_color_override("font_color", UiTheme.MUTED)
+		board_status.text = Lang.t("Kein neuer Platz in der Liste (%d Einträge)") % total
+		_fit()
+		return
 	board_status.add_theme_color_override("font_color", UiTheme.GOLD)
 	match kind:
 		"tag":
@@ -991,7 +1050,29 @@ func _listed(_entries: Array, place: int, total: int, kind: String, map_place: i
 	_fit()
 
 
-func _failed(reason: String) -> void:
+## Gilt eine Antwort der zuletzt gestellten Anfrage und deren Liste? Unter Steam teilt der stille Feierabend nach
+## Überstunden die Nummer der Überstunden, aber nicht ihre Liste.
+func _current(kind: String, request: int) -> bool:
+	return request != 0 and request == _board_request and kind == Leaderboard.kind_for(_board_result)
+
+
+## Unter Steam wartet der Eintrag auf Platz (Steams Grenze): nicht minutenlang „Wird eingetragen …“, sondern dass er
+## später kommt; er geht im Hintergrund weiter hoch, Platz oder Fehler erscheinen danach noch. Nur für die Liste des
+## Ergebnisses im Fenster (wie _listed).
+func _delayed(kind: String, request: int) -> void:
+	if not _current(kind, request):
+		return
+	board_status.add_theme_color_override("font_color", UiTheme.MUTED)
+	board_status.text = Lang.t("Wird später eingetragen.")
+	_fit()
+
+
+## Fehler nur für die Anfrage, die zuletzt ging: Scheitert der Eintrag um 17 Uhr erst nach dem Ende der Überstunden,
+## überschriebe er sonst deren Zeile und böte den Spitznamen wieder an (Codex-Review zu #75; mit erst dort gedrückten
+## Testtasten sogar vorbei an der Ablehnung).
+func _failed(reason: String, kind: String, request: int) -> void:
+	if not _current(kind, request):
+		return
 	board_status.add_theme_color_override("font_color", UiTheme.RED)
 	board_status.text = reason
 	name_row.visible = true
@@ -1080,12 +1161,14 @@ func _open_overtime() -> void:
 	cache_line.visible = earned > 0
 	_cache_earned = earned
 	var parts: Dictionary = result.get("overtime_parts", {})
+	# Gekappt werden Überstunden nur auf die Hälfte des Arbeitstags (unter RUN_MAX): keine Grenze je Runde ausweisen
+	var full := int(booked.get("full", earned))
 	var line := _cache_parts({"collected": parts.get("collected", 0.0), "minutes": parts.get("minutes", 0.0),
 		"offshore": parts.get("offshore", 0.0), "skonto": parts.get("skonto", 0.0), "modifier": parts.get("modifier", 0.0),
-		"effort": parts.get("effort", 1.0)}, earned,
-		int(result.get("overtime_cache", earned)))
+		"effort": parts.get("effort", 1.0)}, full,
+		int(result.get("overtime_cache", earned)), full)
 	cache_parts.text = Lang.t("Überstunden zum halben Satz:\n%s") % line if line != "" else ""
-	if int(result.get("overtime_cache", 0)) >= int(result.get("overtime_cap", 1 << 30)):
+	if int(result.get("overtime_cache", 0)) >= int(result.get("overtime_cap", 1 << 30)) or earned < full:
 		cache_parts.text += NBSP + "· " + _glue(Lang.t("höchstens die Hälfte des Arbeitstags"))
 	cache_parts.visible = earned > 0 and cache_parts.text != ""
 	_show_achievements(booked.get("fresh", []))
@@ -1118,8 +1201,15 @@ func commit_overtime(result_: Dictionary) -> Dictionary:
 	var unlocked_before := Achievements.unlocked.duplicate()
 	var open_before := Unlocks.open_names()
 	var earned := 0
+	var full := 0
 	if Profile.main != null and result_.has("overtime_cache") and not cheated:
-		earned = Profile.main.credit(Game.overtime_id(run_id), int(result_["overtime_cache"]))
+		# Höchstens die Hälfte des Arbeitstags: online von dem, was er wirklich bekam, nicht vom Betrag davor (Review PR #71).
+		# Nur, wenn der Tag gekappt war (Profile.RUN_MAX); sonst hält das schon Game.overtime_cap, und eine zweite Rundung
+		# kostete am Limit einen Token
+		var capped := Profile.with_expenses(int(result_.get("cache", 0))) > Profile.RUN_MAX
+		var most := roundi(Profile.RUN_MAX * Game.OVERTIME_SHARE) if capped else Profile.RUN_MAX
+		earned = Profile.main.credit(Game.overtime_id(run_id), int(result_["overtime_cache"]), most)
+		full = maxi(earned, Profile.with_expenses(int(result_["overtime_cache"]))) if earned > 0 else 0
 	if run_id != "" and run_id == closing_run:
 		Achievements.record_overtime(result_)
 	var fresh: Array = []
@@ -1136,8 +1226,10 @@ func commit_overtime(result_: Dictionary) -> Dictionary:
 	elif Game.books_records(result_):
 		record = Records.submit_overtime(map_id, float(result_.get("overtime", 0.0)))
 	overtime_run = run_id
-	overtime_booked = {"earned": earned, "record": record, "before": before, "fresh": fresh, "opened": opened}
+	overtime_booked = {"earned": earned, "full": full, "record": record, "before": before, "fresh": fresh, "opened": opened}
 	RunLog.amend(result_, earned)
+	# Bestenliste gleich, wie in commit (nach Überstunden auch der Feierabend um 17 Uhr noch einmal, Leaderboard.submit)
+	_board_start(result_)
 	return overtime_booked
 
 

@@ -17,7 +17,7 @@ const LIST := [
 	{"id": "kraft", "name": "Kraftraining", "stat": "might", "per": 0.05, "max": 5, "cost": 200, "icon": "admin_rechte",
 		"text": "+5 % Schaden je Stufe"},
 	{"id": "sport", "name": "Betriebssport", "stat": "max_hp", "per": 0.1, "max": 3, "cost": 150, "icon": "ergo_stuhl",
-		"text": "+10 % max. Gesundheit je Stufe"},
+		"text": "+10 % max. Leben je Stufe"},
 	{"id": "schlaf", "name": "Mittagsschlaf", "stat": "recovery", "per": 0.2, "max": 3, "cost": 150, "icon": "kaffeemaschine",
 		"text": "+0,2 Erholung je Sekunde und Stufe"},
 	{"id": "schutz", "name": "Arbeitsschutz", "stat": "armor", "per": 1.0, "max": 3, "cost": 250, "icon": "kopfhoerer",
@@ -49,9 +49,9 @@ const OPEN_WEAPONS := ["lan_kabel", "funkmaus", "ping", "firewall"]
 ## Verhältnis zum Token-Cache einer Runde (Niederlage auf mittel um 140, Feierabend 500 bis 700, auf hoch die Hälfte
 ## mehr): die erste nach etwa zwei Runden, die späten nach zwei bis drei guten Runden. Ohne die Waffen später spielbar
 ## gewordener Figuren (Items.LATE_WEAPONS: Risikomatrix, Namensschild, Tacker, Laserpointer, Haftnotiz-Minen, Phishing-Mail,
-## Daily Stand-up, Deadline, Saugroboter, Hype-Train;
+## Daily Stand-up, Deadline, Saugroboter, Hype-Train, Stechuhr, Abwerben, Toner-Spur, Sprinkleranlage, Feueralarm, Stressball;
 ## ihre Figuren starten ohnehin damit, für alle anderen sind sie eine Zugabe) zusammen 5.950, gut ein Fünftel der
-## Fähigkeiten, mit ihnen 16.525 (die späten zählen für keine Grenze, chrizz 04.11.2026). Bedingungen in Unlocks.WEAPONS.
+## Fähigkeiten, mit ihnen 25.975 (die späten zählen für keine Grenze, chrizz 04.11.2026). Bedingungen in Unlocks.WEAPONS.
 const WEAPONS := [
 	{"id": "waffe_aktenordner", "weapon": "aktenordner", "max": 1, "cost": 250},
 	{"id": "waffe_kaffeetasse", "weapon": "kaffeetasse", "max": 1, "cost": 350},
@@ -85,6 +85,14 @@ const WEAPONS := [
 	# Hennos Startwaffe (Items.LATE_WEAPONS): Henno kommt nach Rosa (Kündigungswelle in der Konzernzentrale, frühestens nach
 	# 55 Runden)
 	{"id": "waffe_hypetrain", "weapon": "hypetrain", "max": 1, "cost": 1400},
+	# Startwaffen von Yusuf, Jannik und Malte (Items.LATE_WEAPONS): Sie kommen nach Henno (frühestens nach 58, 63 und 66 Runden)
+	{"id": "waffe_stechuhr", "weapon": "stechuhr", "max": 1, "cost": 1450},
+	{"id": "waffe_abwerben", "weapon": "abwerben", "max": 1, "cost": 1500},
+	{"id": "waffe_tonerspur", "weapon": "tonerspur", "max": 1, "cost": 1550},
+	# Startwaffen von Okan, Greta und Mia (Items.LATE_WEAPONS): nach Malte (frühestens nach 69, 72 und 75 Runden)
+	{"id": "waffe_sprinkleranlage", "weapon": "sprinkleranlage", "max": 1, "cost": 1600},
+	{"id": "waffe_feueralarm", "weapon": "feueralarm", "max": 1, "cost": 1650},
+	{"id": "waffe_stressball", "weapon": "stressball", "max": 1, "cost": 1700},
 ]
 ## Welche Waffen eine Runde anbietet (Game.arsenal): „beschafft“ die offenen und die gekauften jeder Figur (echte
 ## Runden), „start“ nur die offenen (neue Spieler, Messreihen mit bots.py --waffen start), „alle“ alle (Tests, Bots,

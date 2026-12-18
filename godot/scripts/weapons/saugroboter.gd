@@ -384,8 +384,9 @@ func _drive(k: int, dt: float) -> void:
 		var there := Vector2(enemies.px[slot], enemies.py[slot])
 		var layer := game.bosses.shift_layer()
 		if enemies.state[slot] != Enemies.ALIVE or there.distance_to(p) > LEASH + r + enemies.radius[slot] \
-				or (layer >= 0 and enemies.phased(slot, layer)):
-			# Erledigt, aus der Reichweite oder nach einem Ebenenwechsel nicht mehr zu treffen: gleich ein neues Ziel
+				or (layer >= 0 and enemies.phased(slot, layer)) or enemies.is_turned(slot):
+			# Erledigt, aus der Reichweite, nach einem Ebenenwechsel nicht mehr zu treffen oder inzwischen abgeworben (Jannik,
+			# Review PR #63): gleich ein neues Ziel
 			prey[k] = -1
 			_aim(k)
 			goal = Vector2(goal_x[k], goal_y[k])

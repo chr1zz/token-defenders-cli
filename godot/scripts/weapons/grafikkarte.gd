@@ -63,7 +63,7 @@ static func describe(next_level: int) -> String:
 	var text := Weapon.describe_delta(rest, WORDS)
 	if text != "":
 		parts.insert(0, text)
-	return ", ".join(parts)
+	return Lang.list_separator().join(parts)
 
 
 func update(dt: float) -> void:

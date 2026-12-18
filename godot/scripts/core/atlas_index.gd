@@ -67,6 +67,14 @@ const ITEMS := {
 	"emote_feuer": 56,
 	"emote_lachen": 57,
 	"emote_gg": 58,
+	"visitenkarte": 59,
+	"visitenkarte_gold": 60,
+	"pfuetze": 61,
+	"sprinkler": 62,
+	"sammelplatz": 63,
+	"alarmglocke": 64,
+	"stressball": 65,
+	"stressball_viral": 66,
 }
 
 const ICONS := {
@@ -159,6 +167,18 @@ const ICONS := {
 	"saugflotte": 86,
 	"hypetrain": 87,
 	"raid": 88,
+	"stechuhr": 89,
+	"kernarbeitszeit": 90,
+	"abwerben": 91,
+	"uebernahme": 92,
+	"tonerspur": 93,
+	"endlosdruck": 94,
+	"sprinkleranlage": 95,
+	"loeschuebung": 96,
+	"feueralarm": 97,
+	"evakuierung": 98,
+	"stressball": 99,
+	"viral": 100,
 }
 
 const DECOR := {

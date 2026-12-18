@@ -9,7 +9,11 @@ extends AutoPilot
 ## brennende Flächen der Bosse mit Phasen meidet er wie die anderen Markierungen und Flächen. Auf dem Cloud-Campus
 ## rechnet er Latenzfelder (MapRule.danger) und den Pitch der SaaS-Vertriebler (Bosses.campus_danger) als Gefahr, zieht
 ## es ihn zum Vertriebler, der ihm ein Abo verkauft hat (SAAS_PULL), sind Subagents mit Beute Beute und der Anker kein
-## Gegner, vor dem man wegläuft.
+## Gegner, vor dem man wegläuft. Im Gedränge (Fassung 4, seit 12.12.2026, wächst mit der Fertigkeit) sucht er Lücken in
+## der Horde (gaps), konzentriert sich, je näher sie kommt (alert, der wirksamste Hebel), lässt Bossen mehr Platz
+## (respect), holt sich Snackautomaten im Bild (snacks) und wählt Gegenstände eher wie unsere Spieler (insight,
+## PASSIVE_TASTE). Geeicht an Feierabend und Tod im Median unserer Spieler auf dem Stand, den sie gespielt haben
+## (docs/balancing.md, „Spielermodell v4“).
 ## Beim Aufstieg wählt er nach Vorlieben mit etwas Zufall, würfelt neu, wenn nichts passt, und weiß erst mit
 ## Erfahrung, welche Gegenstände Waffen entwickeln. Alle Stellschrauben hängen an der Fertigkeit von 0
 ## (Neuling) bis 1 (Profi) und lassen sich einzeln überschreiben, um das Modell an der Rundenstatistik echter
@@ -20,8 +24,11 @@ extends AutoPilot
 const PERSONAS := {"neuling": 0.0, "gelegenheit": 0.35, "erfahren": 0.65, "profi": 1.0}
 ## Fassung des Spielermodells in den Runden der Bots (bots.gd, „modell“ im Bot-Teil), damit Auswertungen sie trennen:
 ## ohne Angabe v2 (an Videos geeicht), 3 seit der Rundenstatistik mit Schaden, Ausweichen und Sammeln (Schema 5), an
-## der das Modell als Autopilot v3 an unseren Spielern geeicht wird. Erhöhen, wenn sich das Modell grundlegend ändert.
-const MODEL := 3
+## der das Modell als Autopilot v3 an unseren Spielern geeicht wird, 4 seit 12.12.2026 mit dem Umgang mit dem Gedränge
+## (CROWD_KEYS, EICHUNG_4). Erhöhen, wenn sich das Modell grundlegend ändert. Ältere Fassungen bleiben über model wählbar
+## (MODELS), damit frühere Messreihen Runde für Runde gleich ausgehen.
+const MODEL := 4
+const MODELS := [3, 4]
 ## Stellschrauben bei Fertigkeit 0 und 1, dazwischen linear
 const RANGES := {
 	## Sekunden vom Sehen bis zum Handeln (Mittelwert, je Entscheidung gestreut)
@@ -74,6 +81,33 @@ const RANGES := {
 	## Wie weit er je Entscheidung höchstens umlenkt (Grad); Menschen lenken meist in kleinen Schritten nach.
 	## Droht auf dem bisherigen Weg ein Zusammenstoß, darf er jede Richtung nehmen
 	"turn_limit": [180.0, 180.0],
+	## Gedränge (seit 07.12.2026): Zug zu Lücken in der Horde, also Richtungen mit freier Strecke bis an den Rand dessen,
+	## worauf er achtet (scan); je dichter sie ihn schon einschließt, desto stärker (GAPS_URGENT). Neulinge sehen die Lücke
+	## kaum, Profis lesen die Horde. Gemessen am 12.12.2026: ohne gaps weder mehr noch weniger Siege (im Rauschen), die
+	## Bewegung bleibt menschlich; bleibt als Teil des Verhaltens, kostet rund 15 % Rechenzeit
+	"gaps": [1.0, 4.0],
+	## Gedränge: Konzentration, wenn die Horde nahe ist (ab 0; ALERT_*). Je näher der nächste Gegner (unter ALERT_NEAR), desto
+	## schneller reagiert und entscheidet er, und dicht dran (STEADY_GAP) zögert er nicht und lässt beim
+	## Umlenken nicht los. Neulinge spielen im Gedränge so fahrig wie sonst, Erfahrene lesen die Horde und sind dort am besten.
+	## Geeicht am 12.12.2026 (docs/balancing.md, „Spielermodell v4“): Gelegenheit 0,33 und Erfahren 0,5 treffen Feierabend und Tod
+	## im Median echter Spieler in den ersten und den späteren Runden; mit 1,3 und 2,1 (Entwurf vom 07.12.) überlebten sie die
+	## Mitte des Tages viel zu oft (Tod im Median 9 bis 12 statt 4 bis 6 min)
+	"alert": [0.13, 0.7],
+	## Gedränge: Abstand in Pixeln, den er Bossen und Minibossen zusätzlich lässt (er sieht sie um so viel größer); Neulinge
+	## kreisen um den Hedgefonds-Manager so nahe wie um einen Junior-Analysten
+	"respect": [5.0, 30.0],
+	## Gedränge: Polster in Pixeln, um das er jeden Gegner beim Vorausdenken größer sieht (Gefahr, nicht das Kreisen). Unsere
+	## Spieler halten die Horde rund 20 Pixel weiter weg als das Modell 3 (Nähe 0,81 s Laufweg in den ersten Runden, 0,88 bis
+	## 1,03 s später, Modell 3: 0,62); mit Nahkampfwaffen nur so viel, wie engage es erlaubt. Gemessen am 12.12.2026: 15 ändert
+	## kaum etwas, 30 bringt die Nähe auf 0,73 bis 0,78, kostet Erfahrene aber zwei Drittel ihrer Siege (dann stirbt er öfter am
+	## Ansturm); deshalb aus
+	"space": [0.0, 0.0],
+	## Snackautomaten (und andere Kisten zum Zerschlagen) im Bild als Beute: Gewicht (SNACK_VALUE; 0: nur, was ohnehin im Weg
+	## steht). Unsere Spieler zerschlagen mehr als das Modell 3 (Touch 1,6, Tastatur 2,6 je Minute, Modell 3 0,6 bis 1,3) und holen
+	## sich so Pizza, Magnet und Not-Aus; mit 0,5 bis 1,2 waren es 2,9 bis 3,2 je Minute, zu viele
+	"snacks": [0.2, 0.5],
+	## Aufstieg: Wie sehr er Gegenstände nach dem Geschmack unserer Spieler wählt (PASSIVE_TASTE; 0: alle gleich, 1: wie sie)
+	"insight": [0.4, 1.2],
 }
 ## Geeichte Bewegung je Spielertyp (Fertigkeit → Stellschrauben), Autopilot v3: am 2026-10-19 mit einer CMA-ES
 ## (tools/videoanalyse/eichen.py --ziel eigen) an unseren eigenen Spielern aus der Rundenstatistik (eigene.py: Bots
@@ -103,6 +137,14 @@ const EICHUNG := {
 		"noise": 0.058, "margin": 3.297,
 		"reaction": 0.156, "scan": 179.0, "foresight": 1.22, "walls": 0.78, "composure": 1.63, "caution": 0.55, "engage": 14.0},
 }
+## Fassung 4 (seit 12.12.2026, Gedränge): Abweichungen von EICHUNG je Stützstelle; Fassung 3 rechnet ohne sie und ohne die
+## Stellschrauben fürs Gedränge (CROWD_KEYS), also genau wie bis 0.43.1 (bitgleich, für die Grundmessung tools/basis.py und
+## laufbahn.gd --alt).
+const EICHUNG_4 := {
+	1.0: {"foresight": 0.63, "caution": 1.47},
+}
+## Stellschrauben, die es erst ab Fassung 4 gibt; in Fassung 3 stehen sie auf 0 (wirkungslos)
+const CROWD_KEYS := ["gaps", "alert", "respect", "snacks", "insight", "space"]
 ## Nahkampfwaffen: Kennung → [Konstante der Waffe für die Reichweite, Anteil davon]. Wer eine trägt, lässt
 ## die Horde so nahe heran (Menschen merken schnell, wie weit ihre Waffen reichen).
 const CLOSE := {"firewall": ["RADIUS", 0.8], "disketten": ["RADIUS", 1.0], "aktenordner": ["RADIUS", 0.8],
@@ -130,6 +172,15 @@ const MINES_CLOSE := 1.6
 ## zu werfen. Mit Zero Day bleiben sie so nahe, dass die Horde im Ring steht (PHISH_ZONE seines Radius).
 const PHISH_CLOSE := 1.3
 const PHISH_ZONE := 0.7
+## Aufstieg (insight): Zuschlag je Gegenstand nach dem Geschmack unserer Spieler (Rundenstatistik ab 0.17, mittel: Anteil an den
+## Gegenstandsstufen echt gegen das Modell ohne diesen Zuschlag, als Temperatur · ln(echt / Modell), 07.12.2026; am 12.12. ein
+## zweites Mal gegen Fassung 4 nachgerechnet, 1.239 echte gegen 3.172 Bot-Stufen, Mittel 0). Sie nehmen Schaden, Fläche und
+## Geschosse lieber, Heilung, Rüstung und Glück seltener
+const PASSIVE_TASTE := {"admin_rechte": 0.9, "ram": 0.75, "zweiter_monitor": 0.9, "tastatur": -0.05, "kaffeemaschine": -0.25,
+	"ergo_stuhl": -0.3, "mate": -0.5, "prompt": -0.05, "wlan_repeater": 0.05, "uptime": -0.15, "kopfhoerer": -0.6,
+	"quietscheente": -0.65}
+## Wert eines Snackautomaten im Bild (snacks), wie Beute je Richtung (Koffer 7, Magnet ab 1,5)
+const SNACK_VALUE := 2.5
 ## Daily Stand-up (Ilse): Der Kreis entsteht dort, wo die Horde dicht steht, und hält sie fest. Menschen lassen sie darum
 ## nicht ganz heran, sondern halten mindestens STANDUP_KEEP Kreisradien Abstand (so steht die Horde im Kreis und nicht
 ## auf ihnen); das ist eine Untergrenze, auch neben Nahkampfwaffen.
@@ -146,6 +197,18 @@ const DEADLINE_CALM := 0.75
 ## kreist der Roboter leer um sie). Mit 0,6 kamen sie zu nah an die Horde (öfter im Gedränge erwischt), 0,9 greift nur bei
 ## denen, die sonst weiter weg blieben.
 const ROBOT_CLOSE := 0.9
+## Stechuhr (Yusuf): Der Kegel friert ein, was vorn nahe steht. Menschen lassen die Horde bis auf STECHUHR_CLOSE seiner
+## Reichweite heran (wie beim Tacker: Was eingefroren ist, kommt nicht näher).
+const STECHUHR_CLOSE := 0.8
+## Abwerben (Jannik): Die Karten fliegen zu den Nächsten im Umkreis Abwerben.SEEK; Menschen lassen die Horde bis auf
+## ABWERBEN_CLOSE davon heran, damit genug in Reichweite sind und die Abgeworbenen nahe bei ihnen kämpfen.
+const ABWERBEN_CLOSE := 0.45
+## Toner-Spur (Malte): Die Spur brennt, was der Figur nachläuft. Menschen lassen die Horde dicht hinter sich (TONER_CLOSE der
+## Länge der Spur), dann tritt sie auf den frischen Toner, bevor er verblasst.
+const TONER_CLOSE := 0.3
+## Sprinkleranlage (Okan): Die Köpfe öffnen über Gruppen im Umkreis Sprinkleranlage.RANGE; Menschen lassen die Horde bis auf
+## SPRINKLER_CLOSE davon heran, dann regnet es auf sie, bevor sie ankommt, und sie kommt gebremst.
+const SPRINKLER_CLOSE := 0.5
 ## Zeitpunkte der Vorausschau (Anteil) und ihr Gewicht
 const SAMPLES := [[0.35, 1.0], [0.7, 0.8], [1.0, 0.6]]
 const DEVICES := ["tastatur", "gamepad", "touch"]
@@ -162,9 +225,23 @@ const TREK_PULL := 3.0
 const RING_WALL := 6.0
 const RING_PULL := 3.0
 const RING_LOOK_TIME := 0.6
+## Gedränge (gaps): Eine Richtung ist frei, solange der Weg an keinem Gegner näher als GAPS_PAD Pixel (Körper zu Körper)
+## vorbeiführt. Wie dicht ihn die Horde einschließt, ist der Anteil der Richtungen, die schon nach der Hälfte der Strecke
+## zu sind; damit wächst der Zug zur Lücke von 1 auf 1 + GAPS_URGENT
+const GAPS_PAD := 6.0
+const GAPS_URGENT := 2.0
+## Konzentration im Gedränge (alert): wirkt, sobald der nächste Gegner näher als ALERT_NEAR Pixel ist (Körper zu Körper), voll
+## bei Berührung; bei voller Wirkung (alert 1, Berührung) Reaktionszeit mal ALERT_REACTION, Entscheidungen je Sekunde mal
+## ALERT_RATE; näher als STEADY_GAP Pixel keine Pausen (zögern, beim Umlenken loslassen)
+const ALERT_NEAR := 60.0
+const ALERT_REACTION := 0.25
+const ALERT_RATE := 2.5
+const STEADY_GAP := 15.0
 
 ## Fertigkeit von 0 (Neuling) bis 1 (Profi)
 var skill := 0.35
+## Fassung des Modells (MODELS): 3 wie bis 0.43.1, 4 mit dem Gedränge
+var model := MODEL
 var persona := "gelegenheit"
 ## tastatur (acht Richtungen), gamepad oder touch (stufenlos)
 var device := "tastatur"
@@ -212,13 +289,20 @@ var _nearest_gap := INF
 ## Angekündigte Bahnen (Sprung, Ansturm, Ziellinien) und Meetings im Blick, aus Hazards
 var _lanes: Array = []
 var _zones: Array = []
+## Gedränge (gaps): alle Gegner im Blick (Lage zur Figur, Radius) und je Richtung die freie Strecke (Anteil von scan)
+var _gx := PackedFloat32Array()
+var _gy := PackedFloat32Array()
+var _gr := PackedFloat32Array()
+var _free := PackedFloat32Array()
+var _enclosed := 0.0
 
 
 ## persona_: Spielertyp aus PERSONAS oder eine Fertigkeit von 0 bis 1. overrides: Stellschrauben aus RANGES
-## (Zahlen) und „appeal“ (Kennung → Zuschlag).
+## (Zahlen) und „appeal“ (Kennung → Zuschlag). model_: Fassung aus MODELS (Vorgabe die neueste).
 func _init(game_: Game, index_: int = 0, persona_: Variant = "gelegenheit", device_: String = "tastatur",
-		runs_: int = 0, overrides: Dictionary = {}) -> void:
+		runs_: int = 0, overrides: Dictionary = {}, model_: int = MODEL) -> void:
 	super(game_, index_, true)
+	model = model_ if model_ in MODELS else MODEL
 	if persona_ is String:
 		persona = persona_
 		skill = float(PERSONAS.get(persona_, 0.35))
@@ -229,9 +313,13 @@ func _init(game_: Game, index_: int = 0, persona_: Variant = "gelegenheit", devi
 	runs = runs_
 	for key in RANGES:
 		traits[key] = lerpf(RANGES[key][0], RANGES[key][1], skill)
-	_apply_calibration()
+	_apply_calibration(calibration(model))
+	if model < 4:
+		for key in CROWD_KEYS:
+			traits[key] = 0.0
 	for key in overrides:
-		if traits.has(key):
+		# Fassung 3 kennt die Stellschrauben fürs Gedränge nicht, auch nicht über --werte (bleibt Runde für Runde gleich)
+		if traits.has(key) and not (model < 4 and key in CROWD_KEYS):
 			traits[key] = float(overrides[key])
 	appeal = overrides.get("appeal", {})
 	rng.seed = hash([game.seed_value, index, "mensch", skill, device])
@@ -250,10 +338,23 @@ func _init(game_: Game, index_: int = 0, persona_: Variant = "gelegenheit", devi
 			known[id] = rng.randf() < chance
 
 
-## Geeichte Werte (EICHUNG) für diese Fertigkeit: zwischen den beiden nächsten Stützstellen linear, außerhalb
-## die nächste.
-func _apply_calibration() -> void:
-	var points: Array = EICHUNG.keys()
+## Stützstellen der Eichung in dieser Fassung: EICHUNG, ab Fassung 4 an den Stützstellen aus EICHUNG_4 mit deren Werten
+## überschrieben (die übrigen Stützstellen bleiben, dazwischen linear wie immer).
+static func calibration(version: int) -> Dictionary:
+	if version < 4:
+		return EICHUNG
+	var table: Dictionary = EICHUNG.duplicate(true)
+	for point in EICHUNG_4:
+		var row: Dictionary = table.get(point, {}).duplicate()
+		row.merge(EICHUNG_4[point], true)
+		table[point] = row
+	return table
+
+
+## Geeichte Werte (table: Stützstellen wie EICHUNG) für diese Fertigkeit: zwischen den beiden nächsten Stützstellen linear,
+## außerhalb die nächste. Fehlt ein Wert an einer der beiden, bleibt der bisherige.
+func _apply_calibration(table: Dictionary) -> void:
+	var points: Array = table.keys()
 	points.sort()
 	if points.is_empty():
 		return
@@ -268,15 +369,18 @@ func _apply_calibration() -> void:
 	if skill > points[points.size() - 1]:
 		hi = points[points.size() - 1]
 	var u := 0.0 if hi == lo else (skill - lo) / (hi - lo)
-	for key in EICHUNG[lo]:
-		if EICHUNG[hi].has(key):
-			traits[key] = lerpf(EICHUNG[lo][key], EICHUNG[hi][key], u)
+	for key in table[lo]:
+		if table[hi].has(key):
+			traits[key] = lerpf(table[lo][key], table[hi][key], u)
 
 
 func steer() -> Vector2:
 	var now := game.time
 	if now >= next_decision:
 		interval = rng.randf_range(0.7, 1.3) / float(traits["rate"])
+		var tension := _alert()
+		if tension > 0.0:
+			interval /= 1.0 + (ALERT_RATE - 1.0) * tension
 		next_decision = now + interval
 		if now >= lapse_until:
 			if rng.randf() < float(traits["lapses"]) * interval / 60.0:
@@ -284,12 +388,14 @@ func steer() -> Vector2:
 			else:
 				aware = rng.randf() < float(traits["walls"])
 				pending.append([now + _reaction(), _decide()])
-				if float(traits["hesitate"]) > 0.0 and _pressure < 0.6 and rng.randf() < float(traits["hesitate"]) * interval / 60.0:
+				if float(traits["hesitate"]) > 0.0 and _pressure < 0.6 and not _steady() \
+						and rng.randf() < float(traits["hesitate"]) * interval / 60.0:
 					gap_until = maxf(gap_until, now + float(traits["hesitate_time"]) * rng.randf_range(0.5, 1.5))
 	while not pending.is_empty() and float(pending[0][0]) <= now:
 		var next: Vector2 = pending.pop_front()[1]
 		if float(traits["gap_chance"]) > 0.0 and output != Vector2.ZERO and next != Vector2.ZERO \
-				and absf(output.angle_to(next)) > deg_to_rad(60.0) and rng.randf() < float(traits["gap_chance"]):
+				and absf(output.angle_to(next)) > deg_to_rad(60.0) and not _steady() \
+				and rng.randf() < float(traits["gap_chance"]):
 			gap_until = now + float(traits["gap_time"]) * rng.randf_range(0.5, 1.5)
 		output = next
 	if now < gap_until:
@@ -297,10 +403,29 @@ func steer() -> Vector2:
 	return _around(output) if aware else output
 
 
+## Konzentration im Gedränge (alert): 0 ohne, alert bei Berührung, höchstens 1 (über 1 schon weiter weg voll); hängt am nächsten
+## Gegner der letzten Entscheidung.
+func _alert() -> float:
+	if float(traits["alert"]) <= 0.0 or _nearest_gap >= ALERT_NEAR:
+		return 0.0
+	return clampf(float(traits["alert"]) * (1.0 - _nearest_gap / ALERT_NEAR), 0.0, 1.0)
+
+
+## Gedränge: So konzentriert, dass er weder zögert noch beim Umlenken loslässt?
+func _steady() -> bool:
+	return float(traits["alert"]) > 0.0 and _nearest_gap < STEADY_GAP
+
+
 ## Reaktionszeit dieser Entscheidung: rechtsschief gestreut wie bei Menschen, am Handy etwas länger.
 func _reaction() -> float:
 	var spread := clampf(exp(rng.randfn(0.0, 0.25)), 0.7, 1.6)
-	return float(traits["reaction"]) * spread + (0.05 if device == "touch" else 0.0)
+	return (float(traits["reaction"]) * spread + (0.05 if device == "touch" else 0.0)) * _quick()
+
+
+## Konzentration im Gedränge: Faktor auf die Reaktionszeit (1 ohne).
+func _quick() -> float:
+	var tension := _alert()
+	return 1.0 - (1.0 - ALERT_REACTION) * tension if tension > 0.0 else 1.0
 
 
 ## Eine Entscheidung: Für jede Richtung, die er laufen kann, Gefahr auf dem Weg gegen Beute, Kreisen um die
@@ -321,7 +446,7 @@ func _decide() -> Vector2:
 	var horizon: float = traits["foresight"]
 	# Geplant wird für den Moment, in dem die Eingabe wirkt: Bis dahin läuft er in die bisherige Richtung
 	# weiter, und die Gegner kommen näher
-	var lead: float = traits["reaction"]
+	var lead: float = float(traits["reaction"]) * _quick()
 	var p := me.position + output * speed * lead
 	var count := 8 if device == "tastatur" else 16
 	var pressure := _look(p, speed, horizon + lead, health, count)
@@ -368,6 +493,8 @@ func _decide() -> Vector2:
 	var idle := _tx.is_empty() and _loot_total <= 0.0 and duty == Vector2.ZERO and hunt == Vector2.ZERO \
 		and trek == Vector2.ZERO and not ring_outside
 	var wander := heading.rotated(orbit * 0.9 * interval)
+	# Gedränge: Zug zur Lücke, je dichter die Horde ihn einschließt, desto stärker
+	var gaps := float(traits["gaps"]) * (1.0 + GAPS_URGENT * _enclosed) if float(traits["gaps"]) > 0.0 else 0.0
 	var best := heading
 	var best_score := -INF
 	var kept := posmod(roundi(heading.angle() / TAU * count), count)
@@ -397,6 +524,10 @@ func _decide() -> Vector2:
 			score += TREK_PULL * maxf(0.0, dir.dot(trek))
 		if ring != null:
 			score += _ring_score(dir, p, speed)
+		# Nur Unterschiede zählen: Eine ganz freie Richtung kostet nichts, eine zugestellte bis zu gaps (sonst bekäme jedes
+		# Laufen einen Zuschlag gegenüber dem Stehen)
+		if gaps > 0.0:
+			score -= gaps * (1.0 - _free[k])
 		if k == kept:
 			kept_score = score
 		if score > best_score:
@@ -494,6 +625,14 @@ func _engage_gap() -> float:
 			gap = minf(gap, maxf(4.0, (weapon as Deadline).radius() * DEADLINE_CLOSE - Player.RADIUS - 7.0))
 		elif weapon is Saugroboter:
 			gap = minf(gap, maxf(4.0, Saugroboter.LEASH * ROBOT_CLOSE - Player.RADIUS - 7.0))
+		elif weapon is Stechuhr:
+			gap = minf(gap, maxf(4.0, (weapon as Stechuhr).reach() * STECHUHR_CLOSE - Player.RADIUS - 7.0))
+		elif weapon is Abwerben:
+			gap = minf(gap, maxf(4.0, Abwerben.SEEK * ABWERBEN_CLOSE - Player.RADIUS - 7.0))
+		elif weapon is Tonerspur:
+			gap = minf(gap, maxf(4.0, (weapon as Tonerspur).reach() * TONER_CLOSE - Player.RADIUS - 7.0))
+		elif weapon is Sprinkleranlage:
+			gap = minf(gap, maxf(4.0, Sprinkleranlage.RANGE * SPRINKLER_CLOSE - Player.RADIUS - 7.0))
 	return maxf(gap, keep)
 
 
@@ -540,6 +679,14 @@ func _look(p: Vector2, speed: float, horizon: float, health: float, count: int) 
 	var cy := 0.0
 	var cw := 0.0
 	_nearest_gap = INF
+	_gx.clear()
+	_gy.clear()
+	_gr.clear()
+	var gaps := float(traits["gaps"]) > 0.0
+	# Polster (space) für die Gefahr; mit Nahkampfwaffen nur anteilig, damit sie noch treffen
+	var pad := float(traits["space"])
+	if pad > 0.0:
+		pad *= clampf(_engage_gap() / maxf(1.0, float(traits["engage"])), 0.0, 1.0)
 	# Metaverse, Reality Shift: Gegner der anderen Ebene sind harmlos (Enemies.phased)
 	var layer := game.bosses.shift_layer()
 	for i in e.query_circle(p.x, p.y, scan, false):
@@ -557,7 +704,13 @@ func _look(p: Vector2, speed: float, horizon: float, health: float, count: int) 
 		var ox := x - p.x
 		var oy := y - p.y
 		var d := sqrt(ox * ox + oy * oy)
-		_nearest_gap = minf(_nearest_gap, d - e.radius[i] - Player.RADIUS)
+		# Bosse und Minibosse sieht er um respect größer (Abstand beim Kreisen und Vorausdenken)
+		var body := e.radius[i] + (float(traits["respect"]) if e.flags[i] & (EnemyTypes.F_ELITE | EnemyTypes.F_BOSS) else 0.0)
+		_nearest_gap = minf(_nearest_gap, d - body - Player.RADIUS)
+		if gaps:
+			_gx.append(ox)
+			_gy.append(oy)
+			_gr.append(e.radius[i] + Player.RADIUS + GAPS_PAD)
 		var w := maxf(0.5, e.power[i] / 10.0)
 		var near := w / maxf(d, 12.0)
 		cx += x * near
@@ -580,14 +733,14 @@ func _look(p: Vector2, speed: float, horizon: float, health: float, count: int) 
 			vx = e.mx[i]
 			vy = e.my[i]
 			pace = maxf(pace, sqrt(vx * vx + vy * vy))
-		if d - e.radius[i] - Player.RADIUS > (pace + speed) * horizon + 16.0:
+		if d - body - pad - Player.RADIUS > (pace + speed) * horizon + 16.0:
 			continue
 		_tx.append(x)
 		_ty.append(y)
 		_tvx.append(vx)
 		_tvy.append(vy)
 		_ts.append(e.speed[i])
-		_tr.append(e.radius[i])
+		_tr.append(body + pad)
 		_tw.append(w)
 		_chase.append(chase)
 	_center_weight = cw
@@ -621,7 +774,52 @@ func _look(p: Vector2, speed: float, horizon: float, health: float, count: int) 
 			_zones.append(zone)
 	var pressure := clampf(cw * 4.0, 0.0, 1.0)
 	_loot_total = _gather_loot(p, view, scan, health, pressure, count)
+	if float(traits["gaps"]) > 0.0:
+		_openings(p, scan, count)
 	return pressure
+
+
+## Gedränge (gaps): je Richtung, wie weit der Weg frei ist (Anteil von scan), bis er an einem Gegner im Blick näher als
+## GAPS_PAD vorbeiführte oder, wenn er darauf achtet, an eine Wand oder ein Hindernis stößt; dazu, wie
+## dicht ihn die Horde schon einschließt (_enclosed: Anteil der Richtungen, die nach der Hälfte zu sind).
+func _openings(p: Vector2, reach: float, count: int) -> void:
+	_free.resize(count)
+	_enclosed = 0.0
+	if _gx.is_empty():
+		_free.fill(1.0)
+		return
+	var closed := 0
+	var walls := aware and game.walls.active()
+	var obstacles := aware and game.obstacles.active()
+	for k in count:
+		var dir := Vector2.from_angle(TAU * k / count)
+		var free := reach
+		for j in _gx.size():
+			var along := _gx[j] * dir.x + _gy[j] * dir.y
+			var rr := _gr[j]
+			if along <= -rr:
+				continue
+			var cross := _gx[j] * dir.y - _gy[j] * dir.x
+			if absf(cross) >= rr:
+				continue
+			var half := sqrt(rr * rr - cross * cross)
+			# ganz hinter ihm (auch der hintere Schnittpunkt liegt gegen die Richtung): versperrt nichts
+			if along + half <= 0.0:
+				continue
+			free = minf(free, maxf(0.0, along - half))
+			if free <= 0.0:
+				break
+		if (walls or obstacles) and free > 0.0:
+			for part: float in [0.33, 0.66, 1.0]:
+				var q := p + dir * free * part
+				if (walls and not game.walls.clear(p, q, Walls.WALK)) or (obstacles and game.obstacles.blocked(q.x, q.y, Player.RADIUS + 1.0)):
+					free *= part - 0.33
+					break
+		_free[k] = free / reach
+		if _free[k] < 0.5:
+			closed += 1
+	_enclosed = float(closed) / count
+
 
 
 ## Beute je Richtung: Wert durch Entfernung, auf die Nachbarrichtungen verteilt; Tokens mit Sättigung,
@@ -679,6 +877,24 @@ func _gather_loot(p: Vector2, view: Rect2, scan: float, health: float, pressure:
 		_loot[base + (b + 2) % count] += w * 0.1
 		_loot[base + (b + count - 2) % count] += w * 0.1
 		total += w
+	# Snackautomaten im Bild: hin, damit die Waffen sie zerschlagen (Pizza, Magnet, Not-Aus); nicht unterwegs zum Praktikanten
+	# oder Merge-Request (Messreihen), da geht es geradewegs hin
+	if float(traits["snacks"]) > 0.0 and _trek(p) == Vector2.ZERO:
+		var e := game.enemies
+		var middle := view.get_center()
+		for i in e.query_circle(middle.x, middle.y, view.size.length() * 0.5, true):
+			if not (e.flags[i] & EnemyTypes.F_PROP):
+				continue
+			var spot := Vector2(e.px[i], e.py[i])
+			if not view.has_point(spot) or (ring != null and not ring.inside(spot, RING_MARGIN)):
+				continue
+			var off := spot - p
+			var w := float(traits["snacks"]) * SNACK_VALUE / (1.0 + off.length() / 60.0)
+			var b := posmod(roundi(off.angle() / TAU * count), count)
+			_loot[count + b] += w
+			_loot[count + (b + 1) % count] += w * 0.5
+			_loot[count + (b + count - 1) % count] += w * 0.5
+			total += w
 	# Cloud-Campus: Subagents mit Ergebnis oder Getragenem sind Beute, wenn er sie sieht; Mining-Halle: goldene Kisten
 	for entry in game.bosses.loot_points():
 		var spot: Vector2 = entry[0]
@@ -847,7 +1063,7 @@ func _appeal(option: Dictionary) -> float:
 				var info: Dictionary = Items.WEAPONS.get(weapon.id, {})
 				if not weapon.evolved and info.get("partner", "") == id and known.get(weapon.id, false):
 					score += 1.6 + 0.25 * weapon.level
-			return score + float(appeal.get(id, 0.0))
+			return score + float(appeal.get(id, 0.0)) + float(traits["insight"]) * float(PASSIVE_TASTE.get(id, 0.0))
 		"extra":
 			return 3.0 if id == "pizza" and me.hp < me.max_hp * 0.5 else 0.3
 	return 1.0

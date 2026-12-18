@@ -118,7 +118,7 @@ static func create(n: int, text: String) -> void:
 	if exists(active()):
 		Achievements.save_cached()
 	Settings.erase_company(n)
-	DirAccess.remove_absolute(Records.path(n))
+	SafeConfig.remove(Records.path(n))
 	var firms := all()
 	# Ab jetzt mischt Steam die Firmen: keine nimmt seinen Stand mehr mit (auch Firma 1 nicht, falls ihr erster Abgleich
 	# noch aussteht, etwa weil Steam beim ersten Start nicht lief)
@@ -171,7 +171,7 @@ static func remove(n: int) -> void:
 				select(k)
 				break
 	Settings.erase_company(n)
-	DirAccess.remove_absolute(Records.path(n))
+	SafeConfig.remove(Records.path(n))
 	var firms := all()
 	firms.erase(n)
 	Settings.write("firmen", firms)
@@ -190,7 +190,7 @@ static func summary(n: int) -> Dictionary:
 		cache = Profile.cache
 	else:
 		var file := ConfigFile.new()
-		if file.load(Settings.company_path(n)) == OK:
+		if SafeConfig.load_into(file, Settings.company_path(n)) == OK:
 			var progress: Variant = file.get_value("spiel", Achievements.SETTING, {})
 			if progress is Dictionary and progress.get("zahlen") is Dictionary:
 				numbers = progress["zahlen"]

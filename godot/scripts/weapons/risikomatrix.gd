@@ -225,8 +225,12 @@ func counts() -> PackedInt32Array:
 	var top := center.y - half
 	var right := center.x + half
 	var bottom := center.y + half
+	# Abgeworbene (Abwerben, Jannik) sind keine Gegner mehr: Sie zählen nicht für die Bewertung
+	var loyal := enemies.turn_live > game.time
 	for slot in enemies.high:
 		if enemies.state[slot] != Enemies.ALIVE or enemies.flags[slot] & EnemyTypes.F_PROP:
+			continue
+		if loyal and enemies.turned[slot] > game.time:
 			continue
 		var x := enemies.px[slot]
 		var y := enemies.py[slot]

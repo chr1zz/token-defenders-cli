@@ -57,8 +57,9 @@ const GLYPHS := {
 	"X": ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
 	"*": ["..#..", "..#..", "#####", ".###.", ".#.#."],
 }
-## Zahlen in Werten (mit Vorzeichen, Prozent oder Sekunden), grün hervorgehoben
-const NUMBER := "(?<![0-9A-Za-z.,])(?:[+−×-]\\d+(?:[.,]\\d+)?(?:\\s?(?:%|s(?![A-Za-zäöüß])|秒))?|\\d+(?:[.,]\\d+)?\\s?(?:%|s(?![A-Za-zäöüß])|秒))"
+## Zahlen in Werten (mit Vorzeichen, Prozent oder Sekunden), grün hervorgehoben. Vor +, −, － und × darf ein Buchstabe
+## stehen (japanisch mit lateinischem Waffennamen: „Ping+1“), vor dem Bindestrich nicht („WPA-2“ ist kein Wert).
+const NUMBER := "(?:(?<![0-9.,])[+−－×]|(?<![0-9A-Za-z.,])-)\\d+(?:[.,]\\d+)?(?:\\s?(?:%|s(?![A-Za-zäöüß])|秒))?|(?<![0-9A-Za-z.,])\\d+(?:[.,]\\d+)?\\s?(?:%|s(?![A-Za-zäöüß])|秒)"
 ## Leuchten im Fokus: Flammen aus Rauschen ohne Textur, auf Spielpixel gerastert und in Stufen wie Pixelkunst, steigen nach
 ## oben und reichen oben weiter (läuft im Compatibility-Renderer, also im Web und auf iOS)
 const GLOW_SHADER := """
@@ -266,14 +267,20 @@ static func plate_text(offer: Dictionary) -> String:
 static func type_text(offer: Dictionary) -> String:
 	match str(offer.get("type", "")):
 		"weapon":
-			return Lang.t("Waffe") + " — " + Lang.t("Stufe %d") % int(offer.get("level", 1))
+			return Lang.t("Waffe") + type_separator() + Lang.t("Stufe %d") % int(offer.get("level", 1))
 		"passive":
-			return Lang.t("Gegenstand") + " — " + Lang.t("Stufe %d") % int(offer.get("level", 1))
+			return Lang.t("Gegenstand") + type_separator() + Lang.t("Stufe %d") % int(offer.get("level", 1))
 		"fusion":
 			return Lang.t("Fusion")
 		"evolution":
 			return Lang.t("Entwicklung")
 	return Lang.t("Extra")
+
+
+## Trenner zwischen Art und Stufe: „ — “; bei Chinesisch und Japanisch „：“, denn in Fusion Pixel sieht der Geviertstrich
+## aus wie das Längenzeichen ー („アイテム — レベル1“ las sich wie „アイテムー レベル1“).
+static func type_separator() -> String:
+	return "：" if Lang.cjk() else " — "
 
 
 ## Ruft das Abzeichen („Neu!“, „Entwicklung!“)? Japanisch schreibt das Ausrufezeichen in voller Breite (！).
@@ -303,9 +310,9 @@ static func foot_of(type: String, text: String) -> Color:
 	return Color(accent_of(type), 0.16)
 
 
-## Text eines Angebots zerlegt: Werte (Upgrades von Waffen, Gegenstände und Extras mit Zahlen; je Wert eine Zeile) oder
-## Beschreibung, dazu die Zusätze hinter „ · “ mit ihrer Farbe (Set türkis, bei Waffen Fusion lila, sonst Entwicklung
-## magenta). {"values": bool, "lines": [Text], "notes": [[Text, Farbe]]}
+## Text eines Angebots zerlegt: Werte (Upgrades von Waffen, Gegenstände und Extras mit Zahlen; je Wert eine Zeile, getrennt
+## an Lang.list_separator) oder Beschreibung, dazu die Zusätze hinter „ · “ mit ihrer Farbe (Set türkis, bei Waffen
+## Fusion lila, sonst Entwicklung magenta). {"values": bool, "lines": [Text], "notes": [[Text, Farbe]]}
 static func parts(offer: Dictionary) -> Dictionary:
 	var pieces := str(offer.get("text", "")).split(" · ")
 	var main := pieces[0]
@@ -326,7 +333,8 @@ static func parts(offer: Dictionary) -> Dictionary:
 			as_values = int(offer.get("level", 1)) >= 2
 		"passive", "extra":
 			as_values = _numbers().search(main) != null
-	var lines: Array = Array(main.split(", ")) if as_values else [main]
+	# derselbe Trenner wie beim Zusammensetzen (Weapon.describe_delta): bei Chinesisch und Japanisch 、
+	var lines: Array = Array(main.split(Lang.list_separator())) if as_values else [main]
 	return {"values": as_values, "lines": lines, "notes": notes}
 
 
@@ -427,7 +435,7 @@ func _name_style(width: float) -> String:
 func _type_line(width: float) -> String:
 	var text := type_text(option)
 	if font("regular").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size("regular")).x > width:
-		return text.get_slice(" — ", 0)
+		return text.get_slice(type_separator(), 0)
 	return text
 
 
@@ -477,7 +485,7 @@ func fits_width(card_width: float) -> bool:
 	for word in name_label.text.split(" "):
 		if _text_width(word, "regular") > width:
 			return false
-	if _text_width(type_text(option).get_slice(" — ", 0), "regular") > width:
+	if _text_width(type_text(option).get_slice(type_separator(), 0), "regular") > width:
 		return false
 	return _text_width(badge.text, "bold" if shouts(badge.text) else "regular") <= width
 

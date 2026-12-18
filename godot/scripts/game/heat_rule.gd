@@ -290,6 +290,14 @@ func decode(data: PackedByteArray, _center: Vector2) -> void:
 			hot[k] = flag
 
 
+## Rack 42: Der Hitzerand geht aus (rules_live ist drinnen falsch), der Hitzestand bleibt für die Rückkehr (Codex volle Runde
+## 16.12.2026: vorher blieb der Rand die ganze Verteidigung sichtbar, weil update drinnen nicht läuft).
+func rack_switched() -> void:
+	if overlay != null:
+		overlay.queue_redraw()
+		_edge()
+
+
 func clear() -> void:
 	heat.fill(0.0)
 	hot.fill(0)

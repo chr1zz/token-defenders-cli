@@ -18,6 +18,8 @@ signal closed
 ## Die Runde ist für diesen Spieler zu Ende (auch nach eigenem Feierabend in Überstunden), mit dem Ergebnis vom Server
 signal round_over(result: Dictionary)
 
+## Weiter als so viele Pixel springt eine Figur im Abbild, statt zu gleiten (Tor von Rack 42)
+const JUMP := 2000.0
 const INPUT_EVERY := 1.0 / 30.0
 ## So lange auf „willkommen“ warten, dann aufgeben (etwa wenn beim Gastgeber kein Server mehr läuft)
 const WELCOME_MS := 15000
@@ -322,7 +324,7 @@ func _message(data: Dictionary) -> void:
 				# Koffer-Jackpot (Stufe vom Server, Game.drop_chest): Online gibt es keine Show, also steht er in der Ansage
 				var jackpot := clampi(int(data.get("jackpot", 0)), 0, Game.JACKPOT_TITLES.size() - 1)
 				var head := Lang.t(Game.JACKPOT_TITLES[jackpot]) + " " if jackpot > 0 else ""
-				game.announce(head + Lang.t("Aktenkoffer: %s") % ", ".join(names))
+				game.announce(head + Lang.t("Aktenkoffer: %s") % Lang.list_separator().join(names))
 		"ansage":
 			# Ansagen für eine Figur („an“, Game.announce_for) nur auf ihrem Gerät
 			if game != null and game.hud != null and int(data.get("an", game.me)) == game.me:
@@ -559,7 +561,7 @@ func frame(target: Game, dt: float) -> void:
 	if steered:
 		# Auf dem Server läuft der Autopilot (Wählen, Menü): nichts vorausrechnen, die Figur gleitet zur Lage vom Server
 		# (Waffen, die in Laufrichtung werfen, sehen die Richtung des Autopiloten)
-		var glide := (own_target - me.position) * blend
+		var glide := (own_target - me.position) * (1.0 if me.position.distance_to(own_target) > JUMP else blend)
 		if glide.length() > 0.05:
 			me.facing = glide.normalized()
 		me.position += glide
@@ -571,17 +573,25 @@ func frame(target: Game, dt: float) -> void:
 		me.update(dt, input)
 	for k in others:
 		var figure := game.players[k]
-		figure.position = figure.position.lerp(others[k], blend)
+		# Weite Sprünge (das Tor von Rack 42) ohne Gleiten: sonst wanderte die Kamera über zehntausende Pixel und baute
+		# unterwegs Raster auf (Codex-Review PR #79)
+		figure.position = others[k] if figure.position.distance_to(others[k]) > JUMP else figure.position.lerp(others[k], blend)
 		figure.animate(dt)
 	game.focus = game._center()
 	game.obstacles.follow(game.view_center())
 	game.enemies.replica_frame(dt)
 	game.pickups.replica_frame(dt)
 	game.bosses.replica_frame(dt)
+	# In Rack 42 ruhen Latenz und Grafikfehler auf dem Server, dann auch hier (sonst baute sich die Latenz im Abbild ab und
+	# Weltrisse kämen in den Raum; Codex-Review PR #79). Die anderen laufen weiter: Sie schalten ihre Anzeigen bei ruhenden
+	# Regeln selbst ab (etwa der Hitzerand).
 	for rule in game.map_rules:
-		rule.replica_frame(dt)
+		if not (game.in_rack() and (rule is LatencyRule or rule is GlitchRule)):
+			rule.replica_frame(dt)
 	game.hazards.replica_frame(dt)
 	game.merge_fund.replica_frame(dt)
+	if game.rack != null:
+		game.rack.replica_frame(dt)
 	game.internship.replica_frame(dt)
 	game.booking.replica_frame(dt)
 	Sfx.quiet = true
@@ -603,6 +613,9 @@ func _replica_pace(figure: Player, slot: int) -> float:
 	var pace := _boss_pace(figure, slot)
 	if pace > 0.0 and not game.map_rules.is_empty():
 		pace *= game.map_pace(figure, figure.inventory.weapons[slot])
+	# Rechenzeit aus Rack 42 wie auf dem Server (Game.weapon_pace, Codex-Review PR #79)
+	if figure.rack_pace and game.overtime_from < 0.0:
+		pace *= Rack42.PACE
 	return pace
 
 

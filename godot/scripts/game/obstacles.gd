@@ -107,12 +107,16 @@ var blink_step := 0
 ## mit dem Raster neu gesammelt; dazu Hindernisse, die erst in der Runde entstehen (Rigs der Miner, set_extra)
 var heat_rects := PackedFloat32Array()
 var extra := PackedFloat32Array()
+## Rechtecke je Feld außerhalb des Rasters (blocked_shot_wide), bis zum nächsten _rebuild
+var _outer := {}
 ## Metaverse: Felder wiederholen sich (WrapRule), Inhalt aus dem Feld der Grundperiode
 var periodic := false
 ## Handelssaal: achteckige Pits (TideRule.octagon)
 var octagon := false
 ## Weitere Stellen, die frei bleiben wie der Start (keep_free: der Praktikant weit draußen, seit 0.32), je mit ihrem Radius
 var free_spots: Array[Vector2] = []
+## Rack 42 (Rack42.area samt Rand): Felder, die das berühren, bleiben ganz leer, auch im Metaverse (nicht periodisch)
+var void_area := Rect2()
 ## Art je Rechteck im Raster (Walls.KIND_*, Möbel 0), Mauern der Karte (null ohne) und ob überhaupt etwas im Weg steht
 var rkind := PackedByteArray()
 var walls: Walls
@@ -166,6 +170,7 @@ func _rebuild() -> void:
 	rkind.clear()
 	cell_first.fill(-1)
 	heat_rects.clear()
+	_outer.clear()
 	var first := Vector2i(floori((grid_x0 - REACH) / CHUNK), floori((grid_y0 - REACH) / CHUNK))
 	var last := Vector2i(floori((grid_x0 + GRID_W * CELL + REACH) / CHUNK), floori((grid_y0 + GRID_H * CELL + REACH) / CHUNK))
 	for cy in range(first.y, last.y + 1):
@@ -403,6 +408,61 @@ func blocked_shot(x: float, y: float, r: float) -> bool:
 	return false
 
 
+## Wie blocked_shot, aber auch außerhalb des Rasters um die Figur (GRID_W × GRID_H Zellen, auf SNAP gerundet: mindestens
+## 640 px neben der Mitte). Ein breites Bild reicht weiter, und update_view zeichnet dort Möbel (Review PR #68). Draußen
+## aus einer Liste je Feld (_outer_rects: alle Rechtecke, die Schüsse aufhalten und das Feld samt REACH berühren), einmal
+## angelegt und bis zum nächsten Umbau des Rasters behalten: keine Listen je Abfrage (Stressball fragt je Ball und Schritt
+## mehrmals, 9. Codex-Durchgang). Für Kreise bis REACH.
+func blocked_shot_wide(x: float, y: float, r: float) -> bool:
+	if not on:
+		return false
+	if _cell_of(x, y) >= 0:
+		return blocked_shot(x, y, r)
+	return _touches(_outer_rects(Vector2i(floori(x / CHUNK), floori(y / CHUNK))), x, y, r)
+
+
+## Rechtecke, die Schüsse aufhalten und dieses Feld (samt REACH) berühren: aus den Feldern rundum (ein Möbel kann über die
+## Feldgrenze ragen), den Zusatzrechtecken und den Mauern. Beim ersten Mal angelegt, _rebuild leert die Liste.
+func _outer_rects(key: Vector2i) -> PackedFloat32Array:
+	var known: Variant = _outer.get(key)
+	if known != null:
+		return known
+	var area := Rect2(Vector2(key) * CHUNK, Vector2(CHUNK, CHUNK)).grow(REACH)
+	var out := PackedFloat32Array()
+	for ky in range(key.y - 1, key.y + 2):
+		for kx in range(key.x - 1, key.x + 2):
+			_keep_touching(chunk(Vector2i(kx, ky))[1], area, out)
+	_keep_touching(extra, area, out)
+	if walls != null:
+		var rects := PackedFloat32Array()
+		var kinds := PackedByteArray()
+		walls.collect_rects(area, rects, kinds)
+		for k in kinds.size():
+			var kd := kinds[k]
+			if kd == Walls.KIND_FURNITURE or int(Walls.KIND_BITS[kd]) & Walls.SHOT:
+				_keep_touching(rects.slice(k * 4, k * 4 + 4), area, out)
+	_outer[key] = out
+	return out
+
+
+## Die Rechtecke aus rects, die area berühren, an out anhängen.
+static func _keep_touching(rects: PackedFloat32Array, area: Rect2, out: PackedFloat32Array) -> void:
+	for k in range(0, rects.size(), 4):
+		if rects[k + 2] >= area.position.x and rects[k] <= area.end.x and rects[k + 3] >= area.position.y \
+				and rects[k + 1] <= area.end.y:
+			out.append_array(rects.slice(k, k + 4))
+
+
+## Berührt ein Kreis eines der Rechtecke (je vier Werte: links, oben, rechts, unten)?
+static func _touches(rects: PackedFloat32Array, x: float, y: float, r: float) -> bool:
+	for k in range(0, rects.size(), 4):
+		var ox := x - clampf(x, rects[k], rects[k + 2])
+		var oy := y - clampf(y, rects[k + 1], rects[k + 3])
+		if ox * ox + oy * oy < r * r:
+			return true
+	return false
+
+
 # ---------------------------------------------------------------------------
 # Würfeln je Feld
 
@@ -410,6 +470,10 @@ func blocked_shot(x: float, y: float, r: float) -> bool:
 func chunk(key: Vector2i) -> Array:
 	if chunks.has(key):
 		return chunks[key]
+	if void_area.has_area() and void_area.intersects(Rect2(Vector2(key) * CHUNK, Vector2(CHUNK, CHUNK))):
+		var empty := [[], PackedFloat32Array(), PackedFloat32Array()]
+		chunks[key] = empty
+		return empty
 	# Ohne Ränder (Metaverse): dasselbe wie im Feld der Grundperiode, nur verschoben
 	if periodic and WrapRule.base_chunk(key) != key:
 		var base := WrapRule.base_chunk(key)

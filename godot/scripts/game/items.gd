@@ -36,6 +36,16 @@ const WEAPONS := {
 	"saugroboter": {"name": "Saugroboter", "text": "Fährt von selbst zur nächsten Gruppe, rammt alles auf dem Weg und saugt liegende Tokens für dich ein.", "partner": "wlan_repeater", "evolution": "saugflotte"},
 	# Ebenso (LATE_WEAPONS): Hennos Startwaffe (ganz neu wie Domir), Waggons auf dem eigenen Laufweg, wachsen mit dem Hype
 	"hypetrain": {"name": "Hype-Train", "text": "Waggons folgen deinem Laufweg und rammen alles. Erledigte bringen Hype für neue Waggons, Treffer kosten welche.", "partner": "tastatur", "evolution": "raid"},
+	# Ebenso (LATE_WEAPONS): Yusufs Startwaffe (vorher geplant), Kegel nach vorn, der einfriert
+	"stechuhr": {"name": "Stechuhr", "text": "Stempelt einen Kegel nach vorn: Wer drinsteht, friert kurz ein. Bosse nur ganz kurz.", "partner": "tastatur", "evolution": "kernarbeitszeit"},
+	# Ebenso (LATE_WEAPONS): Janniks Startwaffe (vorher geplant), Visitenkarten werben gewöhnliche Finance Bros ab
+	"abwerben": {"name": "Abwerben", "text": "Wirft Visitenkarten: Wen eine trifft, der kämpft 8 Sekunden für dich. Nie Elite oder Bosse.", "partner": "quietscheente", "evolution": "uebernahme"},
+	# Ebenso (LATE_WEAPONS): Maltes Startwaffe (vorher geplant), brennende Spur auf dem Laufweg
+	"tonerspur": {"name": "Toner-Spur", "text": "Hinter dir bleibt eine Spur aus heißem Toner liegen, die jeden brennt, der darauf tritt.", "partner": "mate", "evolution": "endlosdruck"},
+	# Ebenso (LATE_WEAPONS): Okans Startwaffe (vorher geplant), Sprinkler im Raster unter der Decke über der dichtesten Gruppe
+	"feueralarm": {"name": "Feueralarm", "text": "Selten, aber über den ganzen Bildschirm: Ein Alarmring trifft alle, gewöhnliche Finance Bros fliehen. Bosse nehmen wenig.", "partner": "kaffeemaschine", "evolution": "evakuierung"},
+	"stressball": {"name": "Stressball", "text": "Prallt von den Rändern des Bilds ab und fliegt lange, mitten durch alle hindurch.", "partner": "quietscheente", "evolution": "viral"},
+	"sprinkleranlage": {"name": "Sprinkleranlage", "text": "Öffnet Sprinkler über den dichtesten Gruppen: Wer im Regen steht, nimmt Schaden und wird langsamer.", "partner": "ram", "evolution": "loeschuebung"},
 	# Geheim (SECRET): Beute des CEO in Leather Jacket, bis dahin überall nur „???“, nie im Pool „alle“ (Skills.in_arsenal)
 	"grafikkarte": {"name": "Die Grafikkarte", "text": "Raytracing: Lichtstrahlen prallen von Hindernissen ab und treffen jeden auf dem Weg, mit jedem Abprall härter.", "partner": "ram", "evolution": "supercluster", "secret": true},
 }
@@ -44,14 +54,16 @@ const WEAPONS := {
 const SECRET := ["grafikkarte"]
 const SECRET_EVOLUTIONS := ["supercluster"]
 ## Waffen später spielbar gewordener Figuren (seit 0.21 Johns Risikomatrix, nach ihm Leonies Namensschild und Hendriks
-## Tacker, danach Jules Laserpointer und Svenjas Haftnotiz-Minen, dann Domirs Phishing-Mail, Ilses Daily Stand-up, Rosas Deadline, Bens Saugroboter und Hennos Hype-Train) und ihre Entwicklungen: Startwaffe ihrer Figur, für alle anderen erst gekauft (Beschaffung) im Pool, auch nicht
+## Tacker, danach Jules Laserpointer und Svenjas Haftnotiz-Minen, dann Domirs Phishing-Mail, Ilses Daily Stand-up, Rosas Deadline, Bens Saugroboter und Hennos Hype-Train, zuletzt Yusufs Stechuhr, Janniks Abwerben und Maltes Toner-Spur, danach Okans Sprinkleranlage, Gretas Feueralarm und Mias Stressball) und ihre Entwicklungen: Startwaffe ihrer Figur, für alle anderen erst gekauft (Beschaffung) im Pool, auch nicht
 ## in „alle“ (Skills.in_arsenal: Tests, Bots, Abstimmung
 ## und Tagesauftrag würfeln für die anderen Figuren so wie vorher, der Regressionssatz bleibt gleich); ihre Entwicklungen
 ## zählen nicht für „Digitale Transformation“ (regular_evolutions, bleibt bei elf) und haben keinen eigenen Erfolg.
 const LATE_WEAPONS := ["risikomatrix", "namensschild", "tacker", "laserpointer", "haftnotizen", "phishing", "standup",
-	"deadline", "saugroboter", "hypetrain"]
+	"deadline", "saugroboter", "hypetrain", "stechuhr", "abwerben", "tonerspur",
+	"sprinkleranlage", "feueralarm", "stressball"]
 const LATE_EVOLUTIONS := ["heatmap", "generalschluessel", "elektrotacker", "praesentationsmodus", "kanban_board", "zero_day",
-	"retro", "crunch", "saugflotte", "raid"]
+	"retro", "crunch", "saugflotte", "raid", "kernarbeitszeit", "uebernahme", "endlosdruck",
+	"loeschuebung", "evakuierung", "viral"]
 
 const EVOLUTIONS := {
 	"glasfaser": {"name": "Glasfaser", "from": "lan_kabel", "text": "Peitscht mit Licht, heilt bei Treffern."},
@@ -74,6 +86,12 @@ const EVOLUTIONS := {
 	"retro": {"name": "Retro", "from": "standup", "text": "Zwei Kreise auf einmal, und je mehr drinstehen, desto größer der Knall."},
 	"crunch": {"name": "Crunch", "from": "deadline", "text": "Härtere Wellen, und unter 30 % Leben Dauerfeuer, Bosse inbegriffen."},
 	"saugflotte": {"name": "Saugflotte", "from": "saugroboter", "text": "Drei Roboter auf einmal, schneller, größer und härter."},
+	"kernarbeitszeit": {"name": "Kernarbeitszeit", "from": "stechuhr", "text": "Weiter und öfter, und Eingefrorene nehmen doppelten Schaden aus jeder Quelle."},
+	"uebernahme": {"name": "Übernahme", "from": "abwerben", "text": "Mehr Karten, mehr Abgeworbene, und sie bleiben bis zu ihrem Ende."},
+	"endlosdruck": {"name": "Endlosdruck", "from": "tonerspur", "text": "Längere, breitere Spur auf Endlospapier, und wer darauf steht, wird langsamer."},
+	"loeschuebung": {"name": "Löschübung", "from": "sprinkleranlage", "text": "Ganze Räume auf einmal: Neun Sprinkler im Block regnen zugleich."},
+	"viral": {"name": "Viral", "from": "stressball", "text": "Teilt sich bei jedem Abprall, bis das Bild voller Bälle ist."},
+	"evakuierung": {"name": "Evakuierung", "from": "feueralarm", "text": "Öfter und härter, und wo der Alarm losging, heilt ein Sammelplatz das Team."},
 	"raid": {"name": "Raid", "from": "hypetrain", "text": "Längerer, härterer Zug, und immer wieder stürmen Zuschauer-Emotes angekündigt quer über den Bildschirm."},
 	"supercluster": {"name": "Supercluster", "from": "grafikkarte", "text": "Jeder Strahl teilt sich bei jedem Abprall in zwei."},
 }
@@ -110,8 +128,8 @@ const PASSIVES := {
 	"ram": {"name": "RAM-Upgrade", "text": "+10 % Fläche", "max": 5},
 	"mate": {"name": "Mate", "text": "+10 % Lauftempo", "max": 5},
 	"kopfhoerer": {"name": "Noise-Cancelling", "text": "+1 Rüstung", "max": 5},
-	"ergo_stuhl": {"name": "Ergo-Stuhl", "text": "+20 % max. Gesundheit", "max": 5},
-	"kaffeemaschine": {"name": "Kaffeemaschine", "text": "+0,2 Gesundheit je Sekunde", "max": 5},
+	"ergo_stuhl": {"name": "Ergo-Stuhl", "text": "+20 % max. Leben", "max": 5},
+	"kaffeemaschine": {"name": "Kaffeemaschine", "text": "+0,2 Leben je Sekunde", "max": 5},
 	"wlan_repeater": {"name": "WLAN-Repeater", "text": "+25 % Sammelradius", "max": 5},
 	"quietscheente": {"name": "Quietscheente", "text": "+10 % Glück", "max": 5},
 	"prompt": {"name": "Prompt-Engineering", "text": "+8 % Tokens", "max": 5},

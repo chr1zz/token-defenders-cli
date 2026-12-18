@@ -72,6 +72,8 @@ const STRAW_PULSE := 0.9
 ## Gebremst (gelbes Feld der Risikomatrix, slowed): so schnell läuft ein Gegner noch; wer sich nicht wegschubsen lässt
 ## (resist), wird auch kaum gebremst
 const SLOW_PACE := 0.5
+## Milder gebremst (Löschübung, soaked): halb so stark wie SLOW_PACE; gilt nur, wenn er nicht zugleich voll gebremst ist
+const SOAK_PACE := 0.75
 ## Phishing-Mail (Domir): so viele Köder je Schritt, so viele Sprünge des Wurms (Zero Day) merkt es sich höchstens; wer
 ## nie gelockt wird (Elite, Bosse, Formationen, Geräte) und wer nie kompromittiert wird (Bosse, Geräte, Snackautomaten)
 const LURES := 16
@@ -88,6 +90,29 @@ const PULLS := 24
 const PULL_HOLD := 0.55
 const PULL_MIN := 0.3
 const PULL_SKIP := EnemyTypes.F_BOSS | EnemyTypes.F_STEERED | EnemyTypes.F_RING | EnemyTypes.F_GADGET | EnemyTypes.F_PROP
+## Stechuhr (Yusuf): Eingefrorene (frozen) laufen nur mit FREEZE_RESIST × resist ihres Tempos weiter (gewöhnliche Gegner
+## stehen, Investmentbanker und Private-Equity-Partner kriechen, Elite und Bosse halb so schnell; Rückstoß wirkt voll). Elite,
+## Bosse und Gelenkte frieren nur FREEZE_BOSS der Zeit ein und danach FREEZE_LOCK Sekunden gar nicht (keine Dauersperre).
+## Nie eingefroren: Geräte und Automaten (FREEZE_SKIP).
+const FREEZE_RESIST := 0.5
+const FREEZE_BOSS := 0.25
+const FREEZE_LOCK := 3.0
+## Nach dem Auftauen friert er so lange nicht wieder ein (Sekunden, mit Spielraum für die Rundung der Uhr): Das freie
+## Zeitfenster gehört dem Gegner, nicht der Waffe, sonst hielten zwei versetzt stempelnde Stechuhren im Koop ihn für immer
+## fest (Review PR #63). Stechuhr.FREE ist dasselbe.
+const FREEZE_THAW := 0.25
+## Feueralarm (Greta): Nach einer Flucht vor dem Alarm flieht ein Gegner so lange nicht wieder (Sekunden), gleich wie viele
+## Gretas alarmieren: Das fluchtfreie Fenster gehört dem Gegner wie bei der Stechuhr (FREEZE_THAW), sonst hielten kurze
+## Abklingzeiten oder zwei versetzt alarmierende Gretas im Koop die Horde für immer auf der Flucht (Entscheidung chrizz,
+## 13.12.2026: begrenzen). Feueralarm.FREE ist dasselbe.
+const FLEE_REST := 2.0
+const FREEZE_SLACK := 0.01
+const FREEZE_HARD := EnemyTypes.F_ELITE | EnemyTypes.F_BOSS | EnemyTypes.F_STEERED
+const FREEZE_SKIP := EnemyTypes.F_GADGET | EnemyTypes.F_PROP
+## Abwerben (Jannik): Abgeworbene (turned) kämpfen für das Team. Nie abgeworben: Elite, Bosse, Gelenkte, Formationen,
+## Schwärme, Geräte, Automaten, Halluzinierte und Strohmänner (TURN_SKIP); nur gewöhnliche Finance Bros wechseln.
+const TURN_SKIP := EnemyTypes.F_ELITE | EnemyTypes.F_BOSS | EnemyTypes.F_STEERED | EnemyTypes.F_RING | EnemyTypes.F_SWARM \
+	| EnemyTypes.F_GADGET | EnemyTypes.F_PROP | EnemyTypes.F_DREAM | EnemyTypes.F_HOLLOW
 ## Marktindex (Handelssaal, MarketRule): wen er nicht schneller, langsamer oder zäher macht
 const MARKET_SKIP := EnemyTypes.F_BOSS | EnemyTypes.F_STEERED | EnemyTypes.F_GADGET | EnemyTypes.F_PROP
 ## Handelsstopp des Hochfrequenzhändlers (Hft, Phase 3): wer nicht an den Rand zurücktritt (Bosse, Gelenkte, Schwärme,
@@ -159,6 +184,8 @@ var last_y := PackedFloat32Array()
 var backed := PackedFloat32Array()
 ## Gebremst bis (Spielzeit; gelbe Felder der Risikomatrix, SLOW_PACE). Ohne die Waffe nie gesetzt
 var slowed := PackedFloat32Array()
+## Milder gebremst bis (Spielzeit; Löschübung der Sprinkleranlage, SOAK_PACE). Ohne die Waffe nie gesetzt
+var soaked := PackedFloat32Array()
 ## Phishing-Mail (Domir): kompromittiert bis (Spielzeit; Haken über dem Kopf, Hazards), mehr Schaden aus allen Quellen
 ## (hit, phish_bonus). Ohne die Waffe nie gesetzt. phish_hops: wie viele Sprünge des Wurms die Markierung schon hinter sich
 ## hat (Zero Day)
@@ -167,6 +194,31 @@ var phish_hops := PackedByteArray()
 ## Bonus auf Kompromittierte (Anteil; die Waffe setzt ihn, der höchste zählt) und für welche Waffe der Mehrschaden zählt
 var phish_bonus := 0.0
 var phish_source := -1
+## Stechuhr (Yusuf): eingefroren bis (Spielzeit), bis wann ein Boss oder Elite nicht wieder einfriert, je Gegner der Bonus
+## der Stechuhr, die ihn einfror (Anteil, Kernarbeitszeit) und ihre Quelle (für sie zählt der Mehrschaden; Review PR #68:
+## vorher ein Wert für alle, im Koop bekam eine Stechuhr den Mehrschaden der anderen), bis wann irgendwer eingefroren ist
+## (Hazards zeichnet die Stechuhr über dem Kopf nur dann). Ohne die Waffe nie gesetzt
+var frozen := PackedFloat32Array()
+var freeze_lock := PackedFloat32Array()
+var freeze_gain := PackedFloat32Array()
+var freeze_by := PackedInt32Array()
+var freeze_live := 0.0
+## Feueralarm (Greta): bis wann er nicht wieder vor dem Alarm flieht (Uhr der Gegner: Ende der Flucht plus FLEE_REST,
+## can_flee, flee). Ohne die Waffe nie gesetzt
+var flee_lock := PackedFloat32Array()
+## Uhr der Gegner: Summe der dt von update. Steht beim Paketverlust (Metaverse, Game.step mit dt 0) still wie die Flucht
+## selbst (Tactics), während game.time weiterläuft (Review PR #68)
+var foe_clock := 0.0
+## Abwerben (Jannik): abgeworben bis (Spielzeit, INF mit der Übernahme), bis wann irgendwer abgeworben ist (nur dann prüfen
+## Abfragen, Treffer und Hazards das Feld). Abgeworbene laufen nach steer_x/steer_y (setzt die Waffe), berühren keine Figur,
+## nehmen keine Treffer der Waffen und stehen in keiner Abfrage (query_circle, query_rect, nearest, random_visible): Für
+## alle Waffen, Bots und Bosse sind sie keine Gegner mehr. Ohne die Waffe nie gesetzt
+var turned := PackedFloat32Array()
+var turn_live := 0.0
+## Abwerben: Nummer der Anwerbung je Gegner (fortlaufend über die Runde, 0: nie), damit eine Waffe ihre eigene von einer
+## späteren desselben Gegners unterscheidet (ein Mitspieler wirbt ihn nach dem Ablauf erneut an)
+var turn_mark := PackedInt32Array()
+var turn_count := 0
 ## Bis wann irgendwer kompromittiert ist (Hazards zeichnet die Haken nur dann, das Abbild setzt es aus dem Spielstand)
 var phish_live := 0.0
 ## Köder der Umschläge (Lage, Radius), von der Waffe je Schritt gesetzt, in update gelesen und geleert
@@ -240,6 +292,9 @@ var next := PackedInt32Array()
 var home := PackedInt32Array()
 var found := PackedInt32Array()
 var heads := PackedInt32Array()
+## Lebende, die beim Bau des Rasters außerhalb lagen (Plätze, die ersten outside_count gelten; query_circle_wide)
+var outside := PackedInt32Array()
+var outside_count := 0
 
 
 func setup(game_: Game) -> void:
@@ -273,7 +328,15 @@ func setup(game_: Game) -> void:
 	last_y = _floats()
 	backed = _floats()
 	slowed = _floats()
+	soaked = _floats()
 	phished = _floats()
+	frozen = _floats()
+	freeze_lock = _floats()
+	freeze_gain = _floats()
+	freeze_by.resize(CAP)
+	flee_lock = _floats()
+	turned = _floats()
+	turn_mark.resize(CAP)
 	phish_hops.resize(CAP)
 	lure_x.resize(LURES)
 	lure_y.resize(LURES)
@@ -407,7 +470,14 @@ func spawn(type_id: int, x: float, y: float, hp_scale: float = 1.0, extra_flags:
 	my[i] = 0.0
 	backed[i] = 0.0
 	slowed[i] = 0.0
+	soaked[i] = 0.0
 	phished[i] = 0.0
+	frozen[i] = 0.0
+	freeze_lock[i] = 0.0
+	freeze_gain[i] = 0.0
+	flee_lock[i] = 0.0
+	turned[i] = 0.0
+	turn_mark[i] = 0
 	phish_hops[i] = 0
 	guard[i] = 0
 	hyped[i] = 0.0
@@ -618,9 +688,12 @@ func head(i: int) -> float:
 
 
 func update(dt: float) -> void:
+	foe_clock += dt
 	var center := game.focus
-	# Keine Ränder (Metaverse): Abstand zur Figur auf dem kürzesten Weg durch den Torus, also auch durchs Portal
-	var torus := game.wrap != null
+	# Keine Ränder (Metaverse): Abstand zur Figur auf dem kürzesten Weg durch den Torus, also auch durchs Portal; nicht in
+	# Rack 42 (der Raum ist breiter als die halbe Periode, Codex-Review PR #79)
+	var in_room := game.in_rack()
+	var torus := game.wrap != null and not in_room
 	var tw := WrapRule.PERIOD.x
 	var th := WrapRule.PERIOD.y
 	# Ziele: alle Figuren, die noch stehen (liegen alle, die Mitte)
@@ -633,14 +706,21 @@ func update(dt: float) -> void:
 	var aim_count := aims.size()
 	var tx := aims[0].x
 	var ty := aims[0].y
-	# Ohne Ränder (Metaverse, WrapRule) ist nichts weit draußen: niemand wird neu aufgestellt
-	var far2 := FAR * FAR if game.wrap == null else INF
+	# Rack 42: Saboteure laufen zum Server statt zur Figur (Rack42.target, Vector2.INF außerhalb der Verteidigung)
+	var server := game.rack.target() if game.rack != null else Vector2.INF
+	var sabotage := server != Vector2.INF
+	# Ohne Ränder (Metaverse, WrapRule) ist nichts weit draußen: niemand wird neu aufgestellt; in Rack 42 auch nicht (der
+	# Raum ist breiter als FAR, sonst kämen Saboteure statt aus dem Schacht vom Bildrand, Codex-Review PR #79)
+	var far2 := FAR * FAR if game.wrap == null and not game.in_rack() else INF
 	var prop_far2 := PROP_FAR * PROP_FAR
 	var decay := exp(-KNOCK_DECAY * dt)
 	var tactics := game.tactics
 	tactics.begin()
 	var now := game.time
 	var rng := game.rng
+	# Abwerben: Abgelaufene Anwerbungen enden hier beim Gegner, nicht erst bei der Waffe (die steht still, solange Jannik am
+	# Boden liegt); ohne die Waffe nie
+	var turning := turn_live > 0.0
 	# Laufrichtung der Figuren: Private-Equity-Partner gehen außen herum nach hinten
 	var motion := game.focus_motion
 	var moving := motion.length() > 20.0
@@ -702,13 +782,18 @@ func update(dt: float) -> void:
 				ox = ax
 				oy = ay
 				d2 = a2
+		if sabotage and kind[i] == EnemyTypes.SABOTEUR:
+			ox = server.x - x
+			oy = server.y - y
+			d2 = ox * ox + oy * oy
 		if f & EnemyTypes.F_PROP:
 			flash[i] -= dt
 			var cx := center.x - x
 			var cy := center.y - y
 			# Im Torus ist kein Automat weit weg (höchstens 923 px), aber im Ausschnitt um die Bildmitte bis über 1.100 px
 			# von der Mitte der Figuren, auch sichtbare: dort nie entfernen
-			if cx * cx + cy * cy > prop_far2 and not torus:
+			# In Rack 42 bleiben die Automaten draußen stehen, bis es wieder hinausgeht (Codex-Review PR #79)
+			if cx * cx + cy * cy > prop_far2 and not torus and not in_room:
 				remove(i)
 			continue
 		var vx := 0.0
@@ -726,7 +811,21 @@ func update(dt: float) -> void:
 			vy = steer_y[i]
 			if absf(vx) > 0.5:
 				dx[i] = vx
+		elif turned[i] > now:
+			# Abgeworben (Abwerben, Jannik): läuft, wohin die Waffe ihn schickt, jagt keine Figur und wird nie neu aufgestellt.
+			# Die Richtung gilt einen Schritt (die Waffe setzt sie nach diesem neu): Liegt Jannik am Boden oder steht seine
+			# Waffe still, bleiben die Abgeworbenen stehen, statt geradeaus davonzulaufen
+			vx = steer_x[i]
+			vy = steer_y[i]
+			steer_x[i] = 0.0
+			steer_y[i] = 0.0
+			mx[i] = vx
+			my[i] = vy
+			if absf(vx) > 0.5:
+				dx[i] = vx
 		else:
+			if turning and turned[i] > 0.0:
+				turn_back(i)
 			var cx := center.x - x
 			var cy := center.y - y
 			if cx * cx + cy * cy > far2 and not (f & (EnemyTypes.F_BOSS | EnemyTypes.F_ELITE)):
@@ -821,7 +920,9 @@ func update(dt: float) -> void:
 					vy = uy * sp
 					var hop := act_time[i] - dt
 					act_time[i] = hop
-					if hop <= 0.0 and turn[i] < Tactics.SHORT_TIMES and d - radius[i] - Player.RADIUS < Tactics.SHORT_GAP:
+					# Eingefroren (Stechuhr) springt er nicht weg und verbraucht keinen seiner Sprünge
+					if hop <= 0.0 and turn[i] < Tactics.SHORT_TIMES and d - radius[i] - Player.RADIUS < Tactics.SHORT_GAP \
+							and frozen[i] <= now:
 						turn[i] += 1
 						tactics.short(i, ux, uy)
 				elif st == EnemyTypes.Style.FLANK and d > Tactics.FLANK_NEAR:
@@ -876,7 +977,8 @@ func update(dt: float) -> void:
 					vy = way.y * pace
 				cool[i] -= dt
 				# Fähigkeiten erst wieder mit freier Bahn (kein Sprung gegen die Wand)
-				if cool[i] <= 0.0 and not routed and halt_r <= 0.0:
+				# Eingefroren (Stechuhr) beginnt keiner eine Fähigkeit; ohne die Waffe nie
+				if cool[i] <= 0.0 and not routed and halt_r <= 0.0 and frozen[i] <= now:
 					tactics.consider(i, ox, oy, d)
 			# Phishing-Mail (Domir): Wer nahe an einem Umschlag ist und noch nicht geklickt hat, läuft hin (keine Elite,
 			# keine Bosse, keine Formationen). Nach allem anderen: Zufall und Fähigkeiten laufen wie ohne Köder
@@ -950,6 +1052,17 @@ func update(dt: float) -> void:
 			var brake := SLOW_PACE + (1.0 - SLOW_PACE) * resist[i]
 			vx *= brake
 			vy *= brake
+		elif soaked[i] > now:
+			var soak := SOAK_PACE + (1.0 - SOAK_PACE) * resist[i]
+			vx *= soak
+			vy *= soak
+		# Stechuhr (Yusuf): eingefroren steht er (Laufbild steht mit), wer sich nicht wegschubsen lässt, kriecht; ohne die
+		# Waffe nie
+		var still := 1.0
+		if frozen[i] > now:
+			still = FREEZE_RESIST * resist[i]
+			vx *= still
+			vy *= still
 		if a == Tactics.DASH and style[i] != EnemyTypes.Style.GLIDE:
 			# Wer springt oder stürmt, lässt sich nicht zurückstoßen (wer auf dem Bürostuhl rutscht, schon)
 			kx[i] = 0.0
@@ -966,9 +1079,12 @@ func update(dt: float) -> void:
 		py[i] = y + vy * dt
 		touch[i] -= dt
 		flash[i] -= dt
-		phase[i] += dt * speed[i] * 0.2
+		phase[i] += dt * speed[i] * 0.2 * still
 	if guided:
 		walls.flow_code = fcode
+	# Alle Anwerbungen abgelaufen und abgewickelt: wieder ganz ohne Prüfung
+	if turning and turn_live <= now:
+		turn_live = 0.0
 	# Köder und Sog-Felder gelten einen Schritt: Die Waffen setzen sie nach diesem wieder (Game.step)
 	lure_count = 0
 	pull_count = 0
@@ -1010,6 +1126,7 @@ func _build_grid(cx: float, cy: float) -> void:
 	grid_x0 = floorf(cx / CELL) * CELL - gw * CELL * 0.5
 	grid_y0 = floorf(cy / CELL) * CELL - gh * CELL * 0.5
 	cell_head.fill(-1)
+	outside_count = 0
 	for i in high:
 		home[i] = -1
 		if state[i] != ALIVE:
@@ -1017,6 +1134,10 @@ func _build_grid(cx: float, cy: float) -> void:
 		var gx := floori((px[i] - grid_x0) / CELL)
 		var gy := floori((py[i] - grid_y0) / CELL)
 		if gx < 0 or gy < 0 or gx >= gw or gy >= gh:
+			if outside_count == outside.size():
+				outside.resize(outside_count + 64)
+			outside[outside_count] = i
+			outside_count += 1
 			continue
 		var c := gy * gw + gx
 		home[i] = c
@@ -1228,6 +1349,13 @@ func _shove(i: int) -> void:
 		py[j] += oy * push
 
 
+## Berührt er gerade niemanden (Figuren wie Abgeworbene)? Wer springt (lift über 8), der Jetski außerhalb des Rammens
+## (Offshore) und im Handelsstopp (Hft) oder Ring der Singularität (Frontier) alle außer dem Boss selbst.
+func touch_harmless(i: int) -> bool:
+	return lift[i] > 8.0 or kind[i] == EnemyTypes.JETSKI \
+		or halt_r > 0.0 and kind[i] != EnemyTypes.HFT and kind[i] != EnemyTypes.FRONTIER
+
+
 func _touch_player(figure: Player) -> void:
 	var hits := query_circle(figure.position.x, figure.position.y, Player.RADIUS, false)
 	# Wie viele die Figur zugleich berühren (Rundenstatistik: Gedränge), erst beim ersten Treffer gezählt
@@ -1246,10 +1374,7 @@ func _touch_player(figure: Player) -> void:
 			Sfx.play("puff")
 			kill(i)
 			continue
-		if touch[i] > 0.0 or lift[i] > 8.0 or flags[i] & EnemyTypes.F_GADGET or kind[i] == EnemyTypes.JETSKI:
-			continue
-		# Handelsstopp (Hft), Ring der Singularität (Frontier): Nur der Boss selbst greift an
-		if halt_r > 0.0 and kind[i] != EnemyTypes.HFT and kind[i] != EnemyTypes.FRONTIER:
+		if touch[i] > 0.0 or flags[i] & EnemyTypes.F_GADGET or touch_harmless(i):
 			continue
 		touch[i] = TOUCH_INTERVAL
 		if crowd == 0 and game.recording():
@@ -1396,6 +1521,9 @@ func _sync() -> void:
 ## Abfrage gilt.
 func query_circle(cx: float, cy: float, r: float, include_props: bool = true) -> PackedInt32Array:
 	found.clear()
+	# Abgeworbene (Abwerben) sind keine Gegner: nur prüfen, solange es welche gibt
+	var now := game.time
+	var loyal := turn_live > now
 	var reach := r + MAX_RADIUS
 	var gw := grid_w
 	var gx0 := maxi(0, floori((cx - reach - grid_x0) / CELL))
@@ -1411,11 +1539,55 @@ func query_circle(cx: float, cy: float, r: float, include_props: bool = true) ->
 					var ox := px[i] - cx
 					var oy := py[i] - cy
 					var rr := r + radius[i]
-					if ox * ox + oy * oy <= rr * rr:
+					if ox * ox + oy * oy <= rr * rr and not (loyal and turned[i] > now):
 						found.append(i)
 				i = next[i]
 	if not giants.is_empty():
 		_giants_circle(cx, cy, r, include_props, gx0, gx1, gy0, gy1)
+	return found
+
+
+## Wie query_circle, aber auch über das Raster hinaus (GRID_W × GRID_H Zellen um die Bildmitte, also 1024 × 768 Pixel): Ein
+## breites Fenster auf Stufe 1 (ScreenFit, etwa 1152 × 600) zeigt mehr. Reicht der Kreis über das Raster, kommen die dazu,
+## die beim Bau außerhalb lagen (outside; Riesen findet query_circle schon). Für Geschosse, die bis an die Kante des Bilds
+## fliegen (Stressball über Weapon.swept_hits, Review PR #68).
+func query_circle_wide(cx: float, cy: float, r: float, include_props: bool = true) -> PackedInt32Array:
+	query_circle(cx, cy, r, include_props)
+	var reach := r + MAX_RADIUS
+	if cx - reach >= grid_x0 and cy - reach >= grid_y0 and cx + reach < grid_x0 + grid_w * CELL \
+			and cy + reach < grid_y0 + grid_h * CELL:
+		return found
+	var now := game.time
+	var loyal := turn_live > now
+	for n in outside_count:
+		var i := outside[n]
+		if state[i] != ALIVE or radius[i] > MAX_RADIUS or not (include_props or not (flags[i] & EnemyTypes.F_PROP)):
+			continue
+		var ox := px[i] - cx
+		var oy := py[i] - cy
+		var rr := r + radius[i]
+		if ox * ox + oy * oy <= rr * rr and not (loyal and turned[i] > now):
+			found.append(i)
+	return found
+
+
+## Wie query_rect, aber auch über das Raster hinaus (wie query_circle_wide): Toner-Spur, deren ältere Stücke weit hinter
+## Malte liegen können (Review PR #68).
+func query_rect_wide(rect: Rect2) -> PackedInt32Array:
+	query_rect(rect)
+	if rect.position.x - MAX_RADIUS >= grid_x0 and rect.position.y - MAX_RADIUS >= grid_y0 \
+			and rect.end.x + MAX_RADIUS < grid_x0 + grid_w * CELL and rect.end.y + MAX_RADIUS < grid_y0 + grid_h * CELL:
+		return found
+	var now := game.time
+	var loyal := turn_live > now
+	for n in outside_count:
+		var i := outside[n]
+		if state[i] != ALIVE or radius[i] > MAX_RADIUS:
+			continue
+		var nx := clampf(px[i], rect.position.x, rect.end.x) - px[i]
+		var ny := clampf(py[i], rect.position.y, rect.end.y) - py[i]
+		if nx * nx + ny * ny <= radius[i] * radius[i] and not (loyal and turned[i] > now):
+			found.append(i)
 	return found
 
 
@@ -1477,6 +1649,8 @@ func back_around(cx: float, cy: float, r: float, until: float) -> void:
 ## Lebende Gegner, deren Körper das Rechteck berührt.
 func query_rect(rect: Rect2) -> PackedInt32Array:
 	found.clear()
+	var now := game.time
+	var loyal := turn_live > now
 	var gw := grid_w
 	var gx0 := maxi(0, floori((rect.position.x - MAX_RADIUS - grid_x0) / CELL))
 	var gx1 := mini(gw - 1, floori((rect.end.x + MAX_RADIUS - grid_x0) / CELL))
@@ -1490,7 +1664,7 @@ func query_rect(rect: Rect2) -> PackedInt32Array:
 				if state[i] == ALIVE:
 					var nx := clampf(px[i], rect.position.x, rect.end.x) - px[i]
 					var ny := clampf(py[i], rect.position.y, rect.end.y) - py[i]
-					if nx * nx + ny * ny <= radius[i] * radius[i]:
+					if nx * nx + ny * ny <= radius[i] * radius[i] and not (loyal and turned[i] > now):
 						found.append(i)
 				i = next[i]
 	# Riesen außerhalb des Fensters (wie query_circle)
@@ -1509,8 +1683,12 @@ func query_rect(rect: Rect2) -> PackedInt32Array:
 func nearest(cx: float, cy: float, max_distance: float, skip := PackedInt32Array()) -> int:
 	var best := -1
 	var best_d2 := max_distance * max_distance
+	var now := game.time
+	var loyal := turn_live > now
 	for i in high:
 		if state[i] != ALIVE or flags[i] & EnemyTypes.F_PROP or (not skip.is_empty() and skip.has(i)):
+			continue
+		if loyal and turned[i] > now:
 			continue
 		var ox := px[i] - cx
 		var oy := py[i] - cy
@@ -1524,8 +1702,11 @@ func nearest(cx: float, cy: float, max_distance: float, skip := PackedInt32Array
 ## Bis zu count zufällige lebende Gegner im sichtbaren Ausschnitt (ohne Snackautomaten).
 func random_visible(count: int, view: Rect2) -> PackedInt32Array:
 	var pool := PackedInt32Array()
+	var now := game.time
+	var loyal := turn_live > now
 	for i in high:
-		if state[i] == ALIVE and not (flags[i] & EnemyTypes.F_PROP) and view.has_point(Vector2(px[i], py[i])):
+		if state[i] == ALIVE and not (flags[i] & EnemyTypes.F_PROP) and view.has_point(Vector2(px[i], py[i])) \
+				and not (loyal and turned[i] > now):
 			pool.append(i)
 	var picked := PackedInt32Array()
 	while picked.size() < count and not pool.is_empty():
@@ -1538,8 +1719,8 @@ func random_visible(count: int, view: Rect2) -> PackedInt32Array:
 ## Ein Treffer: Schaden, Aufblitzen, Rückstoß weg von (from_x, from_y). Dieselbe Quelle trifft
 ## denselben Gegner erst nach lock Sekunden wieder. Liefert, ob der Treffer zählte.
 func hit(i: int, amount: float, source: int, from_x: float, from_y: float, knock: float, lock: float) -> bool:
-	# Im Abbild trifft nur der Server
-	if state[i] != ALIVE or game.replica:
+	# Im Abbild trifft nur der Server; Abgeworbene (Abwerben) gehören zum Team
+	if state[i] != ALIVE or game.replica or (turn_live > game.time and turned[i] > game.time):
 		return false
 	var key := i * SOURCES + source
 	if immune[key] > game.time:
@@ -1548,7 +1729,10 @@ func hit(i: int, amount: float, source: int, from_x: float, from_y: float, knock
 	var layer := game.bosses.shift_layer()
 	if layer >= 0 and phased(i, layer):
 		return false
-	immune[key] = game.time + lock
+	# Ohne Sperrzeit nichts setzen: Als 32-Bit-Wert läge game.time + 0 oft knapp über game.time und sperrte den nächsten
+	# Treffer derselben Quelle im selben Schritt (zwei Alarmringe, Selbstprüfung PR #68)
+	if lock > 0.0:
+		immune[key] = game.time + lock
 	# Singularität: Ein Halluzinierter platzt beim ersten Treffer, ohne Beute und ohne als erledigt zu zählen
 	if flags[i] & EnemyTypes.F_DREAM:
 		vanish(i)
@@ -1575,12 +1759,20 @@ func hit(i: int, amount: float, source: int, from_x: float, from_y: float, knock
 	if phished[i] > game.time:
 		extra = amount * phish_bonus
 		amount += extra
+	# Eingefroren mit Kernarbeitszeit (Stechuhr): mehr Schaden aus jeder Quelle; der Mehrschaden zählt für die Stechuhr
+	var cold := 0.0
+	if freeze_gain[i] > 0.0 and frozen[i] > game.time:
+		cold = amount * freeze_gain[i]
+		amount += cold
 	hp[i] -= amount
 	flash[i] = 0.1
 	game.on_hit(i, amount, source)
 	if extra > 0.0 and phish_source >= 0 and phish_source != source:
 		game.damage_by[source] -= extra
 		game.damage_by[phish_source] += extra
+	if cold > 0.0 and freeze_by[i] != source:
+		game.damage_by[source] -= cold
+		game.damage_by[freeze_by[i]] += cold
 	if knock > 0.0 and resist[i] < 1.0:
 		var ox := px[i] - from_x
 		var oy := py[i] - from_y
@@ -1665,8 +1857,9 @@ func _release(i: int) -> void:
 ## Einen Gegner aus dem Spielstand des Servers übernehmen; bits: 1 verblasst, 2 blitzt, 4 schaut
 ## nach links, 16 geschützt. share ist das Leben (0 bis 1), size die Größe, falls sie sich ändert,
 ## code das Verhalten (act_code), dazu 128 Endboss des Orts (crown).
-## extra (Singularität, KoopProtocol.REVISION 22): 1 halluziniert, 2 Erinnerung, ab Bit 2 der Stil (der Agent kopiert
-## Fähigkeiten, ModelFoes; das Zeichen über seinem Kopf hängt daran).
+## extra (Singularität, KoopProtocol.REVISION 22): 1 halluziniert, 2 Erinnerung, Bit 2 bis 5 der Stil (der Agent kopiert
+## Fähigkeiten, ModelFoes; das Zeichen über seinem Kopf hängt daran); seit REVISION 26 64 eingefroren (Stechuhr), 128
+## abgeworben (Abwerben); seit REVISION 29 bei allen außer dem Agenten 4 Schwarm, 8 Kreis (F_SWARM, F_RING).
 func replicate(i: int, type_id: int, x: float, y: float, bits: int, lift_: float, share: float, size: float, mark: int,
 		code: int = 0, extra: int = 0) -> void:
 	# Neu angelegt wird auch ein Platz, der noch verblasst, wenn dieselbe Sorte lebendig ankommt: Der Server vergibt den
@@ -1680,6 +1873,8 @@ func replicate(i: int, type_id: int, x: float, y: float, bits: int, lift_: float
 		flags[i] = int(type.get("flags", 0))
 		row[i] = EnemyTypes.row_on(type_id, str(game.map.get("id", "")))
 		radius[i] = float(type["radius"])
+		# Rückstoßfestigkeit wie in spawn(): Eingefrorene kriechen im Laufbild mit FREEZE_RESIST mal resist (Review PR #63)
+		resist[i] = float(type["resist"])
 		if radius[i] > MAX_RADIUS:
 			# Riese wie in spawn(), damit Treffer und Zielsuche hier dieselben sind wie beim Server (Befund von Codex)
 			home[i] = -1
@@ -1726,7 +1921,25 @@ func replicate(i: int, type_id: int, x: float, y: float, bits: int, lift_: float
 		memory[i] = 1 if extra & 2 else 0
 		look[i] = 255
 	if type_id == EnemyTypes.AGENT:
-		style[i] = extra >> 2
+		style[i] = (extra >> 2) & 15
+	else:
+		# Schwarm und Kreis (seit KoopProtocol.REVISION 29 Bit 4 und 8; keine Sorte hat sie von sich aus): Abwerben wählt
+		# im Abbild dieselben Ziele wie der Server (can_turn, Review PR #68)
+		flags[i] &= ~(EnemyTypes.F_SWARM | EnemyTypes.F_RING)
+		if extra & 4:
+			flags[i] |= EnemyTypes.F_SWARM
+		if extra & 8:
+			flags[i] |= EnemyTypes.F_RING
+	# Eingefroren (Stechuhr) und abgeworben (Abwerben), seit KoopProtocol.REVISION 26 im Zusatzbyte (Bit 64 und 128)
+	# Bis zum nächsten Spielstand, der den Gegner neu setzt oder entfernt (replica_prune räumt freeze_live und turn_live
+	# auf): Bleibt einer länger aus, läuft game.time beim Gast weiter, und ein Abgeworbener wäre sonst nach 0,3 s wieder
+	# Gegner für Abfragen und can_turn (Review PR #68)
+	frozen[i] = INF if extra & 64 else 0.0
+	if extra & 64:
+		freeze_live = INF
+	turned[i] = INF if extra & 128 else 0.0
+	if extra & 128:
+		turn_live = INF
 	backed[i] = game.time + 0.3 if code & 8 else 0.0
 	mood[i] = (code >> 4) & 3
 	phished[i] = game.time + 0.3 if code & 64 else 0.0
@@ -1768,6 +1981,93 @@ func phish(i: int, until: float, hops: int) -> bool:
 	return fresh
 
 
+## Kann er eingefroren werden (Stechuhr)? Lebt, ist kein Gerät und kein Automat, ist nicht eingefroren und seit mindestens
+## FREEZE_THAW wieder aufgetaut, und bei Elite, Bossen und Gelenkten ist die Sperre nach dem letzten Einfrieren vorbei.
+func can_freeze(i: int) -> bool:
+	var now := game.time
+	return state[i] == ALIVE and not (flags[i] & FREEZE_SKIP) and not (flags[i] & FREEZE_HARD and freeze_lock[i] > now) \
+		and (frozen[i] <= 0.0 or now + FREEZE_SLACK >= frozen[i] + FREEZE_THAW)
+
+
+## Stechuhr: eingefroren für seconds; Elite, Bosse und Gelenkte nur FREEZE_BOSS davon und danach FREEZE_LOCK Sekunden lang
+## nicht wieder. Ein Eingefrorener wird nie verlängert, und nach dem Auftauen bleibt er FREEZE_THAW frei, gleich wie viele
+## Stechuhren stempeln (Review PR #63). gain: Mehrschaden auf ihn, solange er eingefroren ist, gutgeschrieben für source
+## (Kernarbeitszeit). Liefert, ob er eingefroren wurde.
+func freeze(i: int, seconds: float, source: int = 0, gain: float = 0.0) -> bool:
+	if not can_freeze(i):
+		return false
+	var now := game.time
+	if flags[i] & FREEZE_HARD:
+		seconds *= FREEZE_BOSS
+		freeze_lock[i] = now + seconds + FREEZE_LOCK
+	frozen[i] = now + seconds
+	freeze_gain[i] = gain
+	freeze_by[i] = source
+	freeze_live = maxf(freeze_live, frozen[i])
+	return true
+
+
+## Darf ihn der Feueralarm wieder in die Flucht schlagen? Erst FLEE_REST nach dem Ende der letzten Flucht vor einem Alarm
+## (mit Spielraum für die Rundung der Uhr), gleich von welcher Greta.
+func can_flee(i: int) -> bool:
+	return foe_clock + FREEZE_SLACK >= flee_lock[i]
+
+
+## Feueralarm: Er flieht seconds lang vor dem Alarm (Taktik und Richtung setzt die Waffe) und danach FLEE_REST nicht wieder.
+## Liefert false, wenn sein fluchtfreies Fenster noch läuft (dann wird nichts verlängert).
+func flee(i: int, seconds: float) -> bool:
+	if not can_flee(i):
+		return false
+	# Nach der Uhr der Gegner: Steht die Flucht beim Paketverlust still, verschiebt sich das Ruhefenster mit
+	flee_lock[i] = foe_clock + seconds + FLEE_REST
+	return true
+
+
+## Kann er abgeworben werden (Abwerben)? Lebt, ist ein gewöhnlicher Finance Bro (TURN_SKIP), steht am Boden und ist nicht
+## schon abgeworben.
+func can_turn(i: int) -> bool:
+	return state[i] == ALIVE and not (flags[i] & TURN_SKIP) and lift[i] <= 0.0 and turned[i] <= game.time
+
+
+## Abwerben: kämpft bis until für das Team (INF: bis zu seinem Ende). Was er gerade vorhatte (Sprung, Ausholen), ist vorbei.
+func recruit(i: int, until: float) -> bool:
+	if not can_turn(i):
+		return false
+	turned[i] = until
+	# Aus dem gespeicherten Wert (32 Bit): Rundet er auf, liefe turn_live sonst vor turned[i] ab, und der Gegner käme nie
+	# zurück (turn_back nur, solange turn_live gilt; Review PR #63)
+	turn_live = maxf(turn_live, turned[i])
+	turn_count += 1
+	turn_mark[i] = turn_count
+	# Setzt auch die Restzeit einer Flucht (Feueralarm) oder eines Hakens zurück
+	game.tactics.reset(i)
+	# Schild eines Steuerberaters (Steueroase): Die Verbindung löst Offshore._update_links, sobald guard 0 ist; ein
+	# Abgeworbener nimmt ohnehin keinen Waffenschaden (Review PR #68)
+	guard[i] = 0
+	steer_x[i] = 0.0
+	steer_y[i] = 0.0
+	kx[i] = 0.0
+	ky[i] = 0.0
+	frozen[i] = 0.0
+	touch[i] = TOUCH_INTERVAL
+	return true
+
+
+## Abwerben: Seine Zeit ist abgelaufen: wieder Gegner, mit höchstens vollem Leben, ein grauer Ruf. Aus update (vor den
+## Waffen und auch, solange Janniks Waffe still steht, Review PR #63), sonst aus Abwerben._keep_allies.
+func turn_back(i: int) -> void:
+	turned[i] = 0.0
+	hp[i] = minf(hp[i], hp_max[i])
+	steer_x[i] = 0.0
+	steer_y[i] = 0.0
+	game.effects.text(px[i] - 16.0, py[i] - 28.0, Lang.t(Abwerben.BACK_LINE), Color(0.9, 0.9, 0.9))
+
+
+## Ist er gerade abgeworben?
+func is_turned(i: int) -> bool:
+	return turn_live > game.time and turned[i] > game.time
+
+
 ## Ein Köder für den nächsten Schritt (Phishing-Mail): Wer im Umkreis r ist und noch nicht geklickt hat, läuft hin.
 func add_lure(x: float, y: float, r: float) -> void:
 	if lure_count < LURES:
@@ -1803,9 +2103,21 @@ func chases(i: int) -> bool:
 
 ## Was im letzten Spielstand fehlte, ist weg (erledigt, zu weit weg oder vom Server entfernt).
 func replica_prune(mark: int) -> void:
+	var held_frozen := false
+	var held_turned := false
 	for i in high:
-		if state[i] == ALIVE and seen[i] != mark:
+		if state[i] != ALIVE:
+			continue
+		if seen[i] != mark:
 			_release(i)
+			continue
+		held_frozen = held_frozen or frozen[i] > game.time
+		held_turned = held_turned or turned[i] > game.time
+	# Eingefroren und abgeworben gelten beim Gast bis zum nächsten Spielstand (replicate); ohne solche Gegner fragt keiner mehr
+	if not held_frozen:
+		freeze_live = 0.0
+	if not held_turned:
+		turn_live = 0.0
 	if boss_slot >= 0 and state[boss_slot] == FREE:
 		boss_slot = -1
 
@@ -1813,6 +2125,8 @@ func replica_prune(mark: int) -> void:
 ## Jedes Bild im Abbild: zu den Zielpunkten gleiten, Laufbilder, Verblassen, Bilder setzen.
 func replica_frame(dt: float) -> void:
 	var blend := 1.0 - exp(-14.0 * dt)
+	var now := game.time
+	var frozen_now := freeze_live > now
 	for i in high:
 		var s := state[i]
 		if s == FREE:
@@ -1830,7 +2144,8 @@ func replica_frame(dt: float) -> void:
 		else:
 			px[i] += ox * blend
 			py[i] += oy * blend
-		phase[i] += dt * 7.0
+		# Eingefroren (Stechuhr, Bit 64 im Spielstand): das Laufbild steht wie beim Server (dort mal dem Tempo)
+		phase[i] += dt * 7.0 * (FREEZE_RESIST * resist[i] if frozen_now and frozen[i] > now else 1.0)
 		flash[i] -= dt
 	while high > 0 and state[high - 1] == FREE:
 		high -= 1

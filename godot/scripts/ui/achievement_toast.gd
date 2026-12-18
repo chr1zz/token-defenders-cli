@@ -2,7 +2,9 @@ class_name AchievementToast
 extends CanvasLayer
 ## Kleines Fenster oben rechts, sobald ein Erfolg geschafft ist: fährt von rechts herein, bleibt kurz
 ## und fährt wieder hinaus, mehrere nacheinander. Läuft auch in der Pause und am Rundenende. Unter
-## Steam zeigt Steam selbst eins, dann bleibt es aus.
+## Steam zeigt Steam selbst eins, dann bleibt es aus, aber erst mit gelesenem Stand (SteamBridge.confirmed): Vorher
+## nimmt Steam womöglich nichts an, und ohne Abgleich sähe der Spieler sonst gar keinen Erfolg. Nicht synced: Das gilt auch
+## nach einem Abgleich ohne Antwort von Steam (Codex PR #71).
 
 ## Lage in Spielpixeln (640 × 360): unter den Zählern des Hud, am rechten Rand
 const TOP := 74.0
@@ -40,7 +42,8 @@ func _ready() -> void:
 
 ## Neue Erfolge anzeigen (Kennungen aus Achievements.LIST).
 func add(ids: Array) -> void:
-	if SteamBridge.running:
+	# Unter Steam zeigt Steam sie, sobald der Stand gelesen ist; im Presse-Modus nicht (SteamBridge meldet dort nichts)
+	if SteamBridge.running and SteamBridge.confirmed and not Presse.aktiv():
 		return
 	queue.append_array(ids)
 	if showing == null:

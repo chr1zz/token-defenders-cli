@@ -29,6 +29,7 @@ const ONLINE_OPEN := false
 ## Höhe der Fußzeile im Menü (Version links, Schrift rechts): Das Menü steht mittig darüber, sonst lief die Bestleistung
 ## bei 640 × 360 in die Versionszeile (Fund im echten Build 0.27.5, englisch)
 const FOOTER := 18.0
+const FOOTER_COLOR := Color("#6c7896")
 ## Abstand der Kärtchen im Kartenbaum (Platz für die Linien zwischen den Ebenen)
 const TREE_GAP := Vector2(18, 10)
 ## Postkarten im Baum, von groß nach klein (16:9; halbe und volle bleiben pixelgenau)
@@ -182,11 +183,15 @@ var achievements_button: Button
 var version_label: Label
 ## Testphase: „Alles entsperren“ oben links (Unlocks.test_button(), nicht in der Steam-Fassung), null, wenn es den Knopf nicht gibt
 var unlock_all_button: Button
+## Presse-Modus (Presse): Hinweis oben links im Hauptmenü, sonst null
+var press_note: Label
 var credit_label: Label
 var cards: Array[HeroCard] = []
 ## Figurenwahl: Spalten der Zellen und Breite der Tafel (wie die Waffenwahl, CharacterPanel.WIDTH)
 const HERO_COLUMNS := 12
 const HERO_WIDTH := 540.0
+## Abstand zwischen den Werten der Figur und ihrem Feierabend
+const FRAME_GAP := 8
 ## Figurenwahl (seit 09.12.2026 eine Tafel wie die Waffenwahl): oben die Überschrift, darunter alle Figuren als kleine
 ## Zellen in HERO_COLUMNS Spalten (spielbare, Zufall, dann die geplanten; scrollt nur, wenn die Höhe nicht reicht), darunter
 ## die Figur im Fokus, unten rechts Weiter und Zurück
@@ -265,6 +270,8 @@ var lineup_step := -1
 var board: Leaderboard
 var board_grid: GridContainer
 var board_status: Label
+## Nummer der zuletzt gestellten Anfrage an die Bestenliste: ältere Antworten zählen nicht
+var _board_request := 0
 ## Rundenstatistik an oder aus (in der Bestenliste)
 var stats_button: Button
 var board_map := 0
@@ -312,7 +319,9 @@ func _ready() -> void:
 	add_child(root)
 	board = Leaderboard.new()
 	board.listed.connect(_show_board)
-	board.failed.connect(func(reason: String) -> void: board_status.text = reason)
+	board.failed.connect(func(reason: String, _kind: String, request: int) -> void:
+		if request == _board_request:
+			board_status.text = reason)
 	add_child(board)
 	_build_menu()
 	_build_coop()
@@ -337,13 +346,13 @@ func _ready() -> void:
 	_refresh_prompts()
 	InputPrompts.watch(_refresh_prompts)
 	# Fußzeile nur im Menü; die Figurenwahl braucht in drei Reihen die ganze Höhe
-	version_label = UiTheme.label(Changelog.detail(), 13, Color("#6c7896"))
+	version_label = UiTheme.label(Changelog.detail(), 13, FOOTER_COLOR)
 	version_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	version_label.offset_left = 6.0
 	version_label.offset_top = -FOOTER
 	root.add_child(version_label)
 	credit_label = UiTheme.label(Lang.t("Schrift: Fusion Pixel (OFL)") if Lang.cjk()
-		else Lang.t("Schrift: Pixel Operator (CC0)"), 13, Color("#6c7896"))
+		else Lang.t("Schrift: Pixel Operator (CC0)"), 13, FOOTER_COLOR)
 	credit_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	credit_label.offset_left = -240.0
 	credit_label.offset_right = -6.0
@@ -352,6 +361,8 @@ func _ready() -> void:
 	root.add_child(credit_label)
 	if Unlocks.test_button():
 		_build_unlock_all()
+	if Presse.aktiv():
+		_build_press_note()
 	_build_token_counter()
 	_build_turbo_free()
 	if koop != null:
@@ -375,6 +386,20 @@ func _ready() -> void:
 		_show(consent_panel)
 	else:
 		_show_start()
+
+
+## Ließ sich ein Spielstand der Sitzung beim Laden nicht lesen (Settings.locked), speichert sie ihn nie: Dann steht der
+## Hinweis vorn in der Versionszeile (oft ist nur eine Datei gesperrt, etwa bestleistung.cfg: Er warnt darum vor einem
+## unvollständig gespeicherten Spielstand, nicht vor einer ganz ungespeicherten Sitzung; Codex PR #71), die die ganze Breite bekommt; was nicht mehr passt, kürzt sie hinten (die Version).
+func _footer_hint() -> void:
+	var locked := Settings.locked()
+	var hint := Lang.t("Spielstand teils nicht lesbar: wird nicht vollständig gespeichert. Bitte das Spiel neu starten.")
+	version_label.text = (hint + " · " if locked else "") + Changelog.detail()
+	version_label.add_theme_color_override("font_color", UiTheme.RED if locked else FOOTER_COLOR)
+	version_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if locked else TextServer.OVERRUN_NO_TRIMMING
+	version_label.anchor_right = 1.0 if locked else 0.0
+	version_label.offset_right = -6.0 if locked else version_label.offset_left
+	credit_label.visible = credit_label.visible and not locked
 
 
 ## Nach der Einwilligung (oder ohne sie): beim ersten Start mit Firmen zuerst der Name der Firma, sonst das Menü.
@@ -647,7 +672,9 @@ func _build_vibes() -> void:
 	columns.add_theme_constant_override("separation", 14)
 	list.add_child(columns)
 	var grid := GridContainer.new()
-	# Zwei Spalten zu sechs und fünf, so breit wie früher drei Spalten
+	# Zwei Spalten, so breit wie früher drei Spalten. Seit der Singularität (13 Stücke) sind es sieben Reihen: Die Knöpfe
+	# haben dafür die enge Schrift der Karten (17 statt 22 Pixel Zeilenhöhe), sonst ragte die Tafel in 640 × 360 über den
+	# Rand (bis 09.12.2026, tools/textcheck.gd mit --raender=1)
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
@@ -655,6 +682,8 @@ func _build_vibes() -> void:
 	for name in MusicIndex.TRACKS:
 		var button := UiTheme.button(Sfx.track_title(name))
 		button.custom_minimum_size = Vector2(158, 26)
+		button.add_theme_font_override("font", OptionCard.font("regular"))
+		button.add_theme_font_size_override("font_size", OptionCard.font_size("regular"))
 		# Gesperrte bleiben im Fokus erreichbar (Gamepad): Drücken oder Darüberfahren zeigt die Bedingung
 		button.pressed.connect(_pick_vibe.bind(name))
 		button.focus_entered.connect(_describe_vibe.bind(name))
@@ -671,8 +700,7 @@ func _build_vibes() -> void:
 		button.set_meta("badge", badge)
 		grid.add_child(button)
 		vibes_tracks[name] = button
-	# Rechts der Player und darunter der Hinweis (Tasten oder Bedingung): füllt die Lücke neben den Stücken, die Tafel
-	# bleibt mit zwölf Stücken (sechs Zeilen) in 320 Pixeln Höhe
+	# Rechts der Player und darunter der Hinweis (Tasten oder Bedingung): füllt die Lücke neben den Stücken
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 8)
 	columns.add_child(side)
@@ -715,7 +743,7 @@ func _build_vibes() -> void:
 	_fit_vibes()
 
 
-## Stand der Vibes: das laufende Stück in Gold (auch auf dem Knopf im Menü), gesperrte grau mit Schloss, ein ✓ hinter
+## Stand der Vibes: das laufende Stück in Gold (auch auf dem Knopf im Menü), gesperrte grau mit Schloss, ein ✓ (Lang.check_mark) hinter
 ## Stücken, mit denen schon eine Runde zu Ende ging (für Vibe Check), „Neu!“ auf frisch freigeschalteten, oben wie viele
 ## offen sind. Beim Öffnen neu, weil der Stand vom Server später kommen kann.
 func _fill_vibes() -> void:
@@ -727,7 +755,7 @@ func _fill_vibes() -> void:
 		if unlocked:
 			open += 1
 		button.icon = null if unlocked else Art.icon("schloss")
-		button.text = Sfx.track_title(name) + (" ✓" if name in played else "")
+		button.text = Sfx.track_title(name) + (" " + Lang.check_mark() if name in played else "")
 		if name == Sfx.music_track():
 			button.add_theme_color_override("font_color", UiTheme.GOLD)
 		elif not unlocked:
@@ -976,14 +1004,14 @@ func _achievement_text(id: String) -> String:
 	var done := Achievements.is_unlocked(id)
 	if entry.get("hidden", false) and not done:
 		return Lang.t("Versteckter Erfolg")
-	var text := "%s: %s" % [Lang.t(entry["name"]), Lang.t(entry["text"])]
+	var text := Lang.t(entry["name"]) + Lang.name_separator() + Lang.t(entry["text"])
 	var progress := Achievements.progress(entry)
 	if not done and not progress.is_empty():
 		text += " (%s/%s)" % [Fmt.integer(progress[0]), Fmt.integer(progress[1])]
 	# Was der Erfolg freischaltet (Figur oder Karte), damit man weiß, wofür es sich lohnt
 	var opens := Unlocks.opened_by(id)
 	if not opens.is_empty():
-		text += " " + Lang.t("Schaltet frei: %s") % ", ".join(PackedStringArray(opens))
+		text += " " + Lang.t("Schaltet frei: %s") % Lang.list_separator().join(PackedStringArray(opens))
 	return text
 
 
@@ -1072,7 +1100,7 @@ func _build_skills_content() -> void:
 	# Hoch aus der ersten Reihe geht es zum eigenen Reiter (sonst landet man je nach Spalte auf dem anderen)
 	for k in mini(4, skill_cards.size()):
 		skill_cards[k].focus_neighbor_top = skill_cards[k].get_path_to(skills_tab)
-	for k in mini(4, weapon_cards.size()):
+	for k in mini(weapons_grid.columns, weapon_cards.size()):
 		weapon_cards[k].focus_neighbor_top = weapon_cards[k].get_path_to(weapons_tab)
 	skills_detail = UiTheme.label("", 13, UiTheme.MUTED)
 	# Bricht um und hat feste Höhe: Waffen haben lange Texte und Bedingungen (die Breite gibt das Raster vor). Den Platz
@@ -1145,6 +1173,10 @@ func _build_skills_content() -> void:
 ## So viele Reihen Waffenkarten (36 Pixel hoch, 4 Abstand) passen in 640 × 360; darüber flacher (_squeeze_weapons)
 const WEAPON_ROWS := 5
 const SQUEEZED_HEIGHT := 32
+## Mehr als sechs Reihen zu vier (seit Yusuf, Jannik und Malte, 25 Karten): fünf Spalten zu je NARROW_WIDTH Pixeln, so breit
+## wie vier normale mit ihren Abständen (lange Namen enden dann mit „…“, ganz stehen sie in der Zeile darunter)
+const NARROW_COLUMNS := 5
+const NARROW_WIDTH := 116
 
 
 ## Raster mit vier Spalten für die Karten der Fähigkeiten und der Waffen.
@@ -1158,18 +1190,52 @@ func _card_grid() -> GridContainer:
 
 ## Die Beschaffung bleibt so hoch wie mit fünf Reihen Karten (in 640 × 360 ist kein Platz für mehr): Mit Bens Saugroboter
 ## (05.12.2026) kam die 21. Karte und damit eine sechste Reihe; die Karten werden dann flacher (SQUEEZED_HEIGHT) und
-## rücken enger zusammen. Für eine siebte Reihe reicht das nicht mehr (dann eine Spalte mehr oder blättern).
+## rücken enger zusammen. Für eine siebte Reihe reicht das nicht mehr: dann eine Spalte mehr (NARROW_COLUMNS, schmalere
+## Karten), und erst wenn auch das über fünf Reihen geht, wieder flacher.
 func _squeeze_weapons() -> void:
 	var rows := ceili(weapon_cards.size() / float(weapons_grid.columns))
+	if rows > WEAPON_ROWS + 1:
+		weapons_grid.columns = NARROW_COLUMNS
+		for card: Button in weapon_cards:
+			card.custom_minimum_size.x = NARROW_WIDTH
+		rows = ceili(weapon_cards.size() / float(weapons_grid.columns))
 	if rows <= WEAPON_ROWS:
 		return
-	# Sechs Reihen mit 1 Pixel Abstand sind 197 statt 196; die beiden Zeilen (Name, Stand und Preis) rücken dafür 4 Pixel
-	# enger zusammen, damit sie mit Rand in die Karte passen
+	# Sechs Reihen mit 1 Pixel Abstand sind 197 statt 196. Die beiden Zeilen (Name, Stand und Preis) rücken so weit
+	# zusammen, dass sie mit Rand in die Karte passen (28 Pixel, test_card_texts_inside), aus ihren echten Höhen gerechnet.
+	# Damit Unterlängen des Namens den Stand nicht berühren, stehen die Zeilen 12 Pixel auseinander: Im Lateinischen
+	# (17 + 17) rückt dafür der Name in seinem Feld einen Pixel nach oben (16 hoch, Abstand −5), im Chinesischen und
+	# Japanischen (16 + 16) reicht −4. Bis 09.12.2026 fest −6: Im Lateinischen lagen Unterlängen auf dem Stand, im
+	# Chinesischen und Japanischen ganze Zeichen übereinander (tools/textcheck.gd).
 	weapons_grid.add_theme_constant_override("v_separation", 1)
+	var tight: Font = null
 	for card: Button in weapon_cards:
 		card.custom_minimum_size.y = SQUEEZED_HEIGHT
+		var name_label: Label = card.get_meta("name")
+		var face := name_label.get_theme_font("font")
+		# Nur im Lateinischen: Bei CJK ist face die gemeinsame Variation aus Art, deren base_font im Web erst nach dem
+		# Nachladen der japanischen Schrift wechselt; eine Kopie bliebe bei der Ersatzschrift. Dort reicht −4 ohnehin.
+		if face is FontVariation and not Lang.cjk():
+			if tight == null:
+				tight = face.duplicate()
+				(tight as FontVariation).spacing_top -= 1
+			name_label.add_theme_font_override("font", tight)
+		# Bis zum Nachladen steht sie auf Pixel Operator ohne Ersatzschrift mit niedrigeren Zeilen (13 statt 16 Pixel, also
+		# Abstand 0 statt −4). Kommt die Schrift, rechnet _squeeze_lines neu (aufgeschoben, damit die Labels ihre neue Höhe
+		# schon kennen); sonst stießen Name und Stand an den Rahmen, bis der Titel neu gebaut wird (Review zu #52).
+		elif face is FontVariation and not face.changed.is_connected(_squeeze_lines):
+			face.changed.connect(_squeeze_lines, CONNECT_DEFERRED)
+	_squeeze_lines()
+
+
+## Abstand der Zeilen in den flachen Karten der Beschaffung aus den echten Höhen von Name und Stand (_squeeze_weapons).
+func _squeeze_lines() -> void:
+	for card: Button in weapon_cards:
 		var column: VBoxContainer = (card.get_meta("name") as Label).get_parent()
-		column.add_theme_constant_override("separation", -6)
+		var lines := 0.0
+		for line: Control in column.get_children():
+			lines += line.get_combined_minimum_size().y
+		column.add_theme_constant_override("separation", mini(0, int(SQUEEZED_HEIGHT - 4.0 - lines)))
 
 
 ## Reiter für einen Teil der Weiterbildung; umgeschaltet wird mit Klick, Tippen, Enter oder A (nicht schon beim
@@ -1285,10 +1351,10 @@ func _fill_weapons() -> void:
 		# zusammen in die Karte, der Stand endete mit „…“). Was er heißt, sagt die Beschreibung darunter.
 		if weapon in Skills.OPEN_WEAPONS:
 			status.text = Lang.t("Startset")
-			price.text = "✓"
+			price.text = Lang.check_mark()
 		elif Profile.has_weapon(weapon):
 			status.text = Lang.t("beschafft")
-			price.text = "✓"
+			price.text = Lang.check_mark()
 		elif ready:
 			var fresh := Unlocks.is_new("waffe:" + weapon)
 			status.text = Lang.t("Neu!") if fresh else Lang.t("verfügbar")
@@ -1315,8 +1381,8 @@ func _describe_weapon(weapon: String) -> void:
 func _weapon_text(weapon: String) -> String:
 	var info: Dictionary = Items.WEAPONS[weapon]
 	if weapon in Items.SECRET and not Unlocks.weapon_ready(weapon):
-		return "???: " + Lang.t("Eine geheime Waffe. Wer den geheimen Boss besiegt, findet sie vielleicht.")
-	var what := "%s: %s" % [Lang.t(info["name"]), Lang.t(info["text"])]
+		return "???" + Lang.name_separator() + Lang.t("Eine geheime Waffe. Wer den geheimen Boss besiegt, findet sie vielleicht.")
+	var what := Lang.t(info["name"]) + Lang.name_separator() + Lang.t(info["text"])
 	var key := Skills.weapon_key(weapon)
 	var cost := Skills.price(key, Profile.level(key))
 	if weapon in Skills.OPEN_WEAPONS:
@@ -1506,8 +1572,8 @@ func _card_column() -> VBoxContainer:
 	return column
 
 
-## Text in einer Karte des Upskillings in der engen Schrift; trim: endet mit „…“, wenn er nicht passt (lange Namen wie
-## „Prevención de riesgos“, 137 Pixel bei 116 Platz; der ganze Name steht in der Beschreibung darunter).
+## Text in einer Karte des Upskillings in der engen Schrift; trim: endet mit „…“, wenn er nicht passt (116 Pixel Platz,
+## „Galleta de la suerte“ hat 123; der ganze Name steht in der Beschreibung darunter).
 func _card_label(text: String, color: Color, trim: bool) -> Label:
 	var label := UiTheme.label(text, 13, color)
 	label.add_theme_font_override("font", OptionCard.font("regular"))
@@ -1528,12 +1594,15 @@ func _draw_pips(pips: Control, skill: Dictionary) -> void:
 func _fill_skills() -> void:
 	if not skills_built:
 		return
-	skills_balance.text = (Lang.t("%s Token-Cache (Testkonto)") if Unlocks.all_open() else Lang.t("%s Token-Cache")) \
+	skills_balance.text = (Lang.t("%s Token-Cache (Testkonto)") if Unlocks.all_open() and not Presse.aktiv()
+		else Lang.t("%s Token-Cache")) \
 		% Fmt.integer(Profile.balance())
 	if Profile.online():
 		skills_code.text = Lang.t("Charakter-Code: %s") % (Profile.pretty() if Profile.code != "" else Lang.t("noch keiner"))
 	else:
-		skills_code.text = Lang.t("Stand in der Steam Cloud") if SteamBridge.running else Lang.t("Stand auf diesem Gerät")
+		# Den Spielstand des Presse-Modus nimmt Steam Cloud nicht mit
+		skills_code.text = Lang.t("Stand in der Steam Cloud") if SteamBridge.running and not Presse.aktiv() \
+			else Lang.t("Stand auf diesem Gerät")
 	for card in skill_cards:
 		var id: String = card.get_meta("id")
 		if card.has_meta("lock"):
@@ -1576,11 +1645,11 @@ func _skill_text(id: String) -> String:
 	var have := Profile.level(id)
 	var cost := Skills.price(id, have)
 	if Skills.is_special(id):
-		var what := "%s: %s" % [Lang.t(skill["name"]), Lang.t(skill["text"])]
+		var what := Lang.t(skill["name"]) + Lang.name_separator() + Lang.t(skill["text"])
 		if Unlocks.turbo_open():
 			return what + " " + Lang.t("Frei; auch mit %s oder aus der Pause.") % Controls.prompt("turbo")
 		return what + " " + Lang.t("Frei nach dem ersten Feierabend.")
-	var parts := PackedStringArray(["%s: %s" % [Lang.t(skill["name"]), Lang.t(skill["text"])],
+	var parts := PackedStringArray([Lang.t(skill["name"]) + Lang.name_separator() + Lang.t(skill["text"]),
 		Lang.t("Stufe %d von %d") % [have, int(skill["max"])]])
 	parts.append(Lang.t("nächste Stufe: %s Token-Cache") % Fmt.integer(cost) if cost > 0 else Lang.t("ganz ausgebaut"))
 	return " · ".join(parts)
@@ -2252,6 +2321,19 @@ func _mark_unlock_all() -> void:
 		unlock_all_button.remove_theme_color_override("font_color")
 
 
+## Presse-Modus (Steam-Branch press, Presse): dezenter Hinweis oben links, wo sonst der Testknopf sitzt, bis vor den
+## Token-Zähler, notfalls in zwei Zeilen.
+func _build_press_note() -> void:
+	press_note = UiTheme.label(Lang.t("Presse-Version: alles freigeschaltet, keine Bestenliste und Erfolge"), 13, UiTheme.MUTED)
+	press_note.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	press_note.offset_left = 6.0
+	press_note.offset_top = 0.0
+	press_note.offset_right = -144.0
+	press_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	press_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(press_note)
+
+
 ## Meldung unter den Koop-Knöpfen; leer nimmt sie keinen Platz (ein leeres Label ist sonst eine Zeile hoch).
 func _coop_message(text: String, color: Color = UiTheme.MUTED) -> void:
 	coop_status.add_theme_color_override("font_color", color)
@@ -2427,14 +2509,23 @@ func _build_heroes() -> void:
 	detail_head.add_child(detail_role)
 	detail_group = UiTheme.label("", 13, UiTheme.CYAN)
 	detail_head.add_child(detail_group)
+	# Werte links, rechts daneben wie weit sie es schon geschafft hat (stand bis 14.12.2026 neben der Startwaffe und kürzte
+	# deren Namen, „Startwaffe: Daily Stand-up“ in Spanisch und Portugiesisch; _layout_heroes gibt ihm eine feste Breite)
+	var stats_row := HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", FRAME_GAP)
+	lines.add_child(stats_row)
 	detail_stats = UiTheme.label("", 13, UiTheme.GREEN)
 	DetailFit.make_fixed(detail_stats)
-	lines.add_child(detail_stats)
+	detail_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_row.add_child(detail_stats)
+	detail_frame = UiTheme.label("", 13, UiTheme.MUTED)
+	detail_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	detail_frame.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stats_row.add_child(detail_frame)
 	detail_text = UiTheme.label("", 13, UiTheme.MUTED)
 	DetailFit.make_fixed(detail_text)
 	lines.add_child(detail_text)
-	# Unten links die Startwaffe und wie weit sie es schon geschafft hat, rechts Weiter und Zurück wie in der Waffenwahl
-	# (CharacterPanel)
+	# Unten links die Startwaffe, rechts Weiter und Zurück wie in der Waffenwahl (CharacterPanel)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 8)
 	lines.add_child(bottom)
@@ -2451,10 +2542,6 @@ func _build_heroes() -> void:
 	detail_weapon_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	detail_weapon_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_weapon.add_child(detail_weapon_name)
-	# Der Feierabend ganz, kürzen darf der Name der Waffe
-	detail_frame = UiTheme.label("", 13, UiTheme.MUTED)
-	detail_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bottom.add_child(detail_frame)
 	hero_next = UiTheme.button(Lang.t("Weiter"))
 	hero_next.custom_minimum_size.x = 96
 	hero_next.pressed.connect(func() -> void:
@@ -2501,7 +2588,15 @@ func _layout_heroes() -> void:
 		var each := _hero_texts(card)
 		stats.append(each.get("stats", ""))
 		texts.append(each["text"])
-	detail_stats.custom_minimum_size.y = DetailFit.tallest(stats, width)
+	# Der Feierabend bekommt die Breite seines längsten Texts in dieser Sprache, die Werte den Rest
+	var frames: Array = [Lang.t("Noch kein Feierabend")]
+	for effort in Efforts.LIST:
+		frames.append(Lang.t("Feierabend bis: %s") % Lang.t(effort["name"]))
+	var frame_width := 0.0
+	for text in frames:
+		frame_width = maxf(frame_width, Art.font().get_string_size(str(text), HORIZONTAL_ALIGNMENT_LEFT, -1, Art.text_size()).x)
+	detail_frame.custom_minimum_size.x = ceilf(frame_width)
+	detail_stats.custom_minimum_size.y = DetailFit.tallest(stats, width - ceilf(frame_width) - FRAME_GAP)
 	detail_head.custom_minimum_size.y = DetailFit.height("", width)
 	var total := ceili(cards.size() / float(HERO_COLUMNS))
 	var rows := total
@@ -3079,7 +3174,7 @@ func _modifiers_text(ids: Array, map_id: String, open: bool) -> String:
 		line = Lang.t("Modifier: keiner an. Im Untermenü zuschalten, was die Runde schwerer macht und mehr Token-Cache bringt.")
 	else:
 		var names := PackedStringArray(ids.map(func(id: Variant) -> String: return Lang.t(Modifiers.get_modifier(str(id))["name"])))
-		line = Lang.t("Modifier: %s, %s Token-Cache, nicht in der Bestenliste.") % [", ".join(names), Fmt.percent(Modifiers.bonus(ids))]
+		line = Lang.t("Modifier: %s, %s Token-Cache, nicht in der Bestenliste.") % [Lang.list_separator().join(names), Fmt.percent(Modifiers.bonus(ids))]
 	return _no_widow(line)
 
 
@@ -3098,6 +3193,17 @@ func _mark_modifiers() -> void:
 ## Ort im Fokus der Kartenwahl, sonst der zuletzt gewählte.
 func _shown_map_id() -> String:
 	return str(map_shown.map["id"]) if map_shown != null else str(Maps.get_map(str(Settings.read("karte", "buero")))["id"])
+
+
+## Antwort zum Charakter-Code bei offener Kartenwahl (geladen oder gescheitert): Effort neu markieren und, wenn eine
+## Ortskarte den Fokus hat (dort steht der gewählte Effort), die Zeile dazu neu schreiben; ohne Wahl hängt der Effort am
+## Stand (Efforts.preset), und die Runde startet mit Efforts.chosen().
+func _on_effort_account() -> void:
+	if maps_panel == null or not maps_panel.visible or effort_buttons.is_empty():
+		return
+	_mark_efforts()
+	if map_shown != null and get_viewport().gui_get_focus_owner() is MapCard:
+		_describe_effort(Efforts.chosen())
 
 
 ## Der gewählte Effort in Gold, gesperrte grau mit Schloss.
@@ -3247,8 +3353,10 @@ func _fill_map_text(card: MapCard) -> void:
 		map_record.text = ""
 		return
 	var perks: Array = map["perks"]
+	# Mit „ · “ wie die Werte der Figuren (Lang.item_separator): Jeder Vorteil beginnt groß („Gegner +50 % Leben · Mehr
+	# Hedgefonds-Manager“), hinter einem Komma stand das falsch, und manche haben selbst ein Komma oder 、.
 	map_perks.text = Lang.t("Keine Besonderheiten") if perks.is_empty() else \
-		", ".join(PackedStringArray(perks.map(func(p: String) -> String: return Lang.t(p))))
+		Lang.item_separator().join(PackedStringArray(perks.map(func(p: String) -> String: return Lang.t(p))))
 	map_record.text = Records.detail_line(id)
 
 
@@ -3324,6 +3432,8 @@ func _build_board() -> void:
 		Sfx.play("select")
 		_label_stats())
 	bottom.add_child(stats_button)
+	# Im Presse-Modus gibt es keine Rundenstatistik (RunLog.enabled)
+	stats_button.visible = not Presse.aktiv()
 	_label_stats()
 	board_back = UiTheme.button(Lang.t("Zurück"))
 	board_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3413,6 +3523,10 @@ func _build_token_counter() -> void:
 	# Gekauft, Runde verbucht, Code geladen: gleich der neue Stand
 	if Profile.main != null:
 		Profile.main.changed.connect(token_counter.refresh)
+		# Code geladen oder Wechsel gescheitert: Die Vorauswahl des Efforts kann sich ändern (Efforts.preset), die
+		# Kartenwahl zeigt sie gleich
+		Profile.main.changed.connect(_on_effort_account)
+		Profile.main.failed.connect(_on_effort_account.unbind(1))
 
 
 func _mark_company() -> void:
@@ -3523,9 +3637,12 @@ func _show(view: Control) -> void:
 		turbo_free_panel.close()
 	version_label.visible = view == menu
 	credit_label.visible = view == menu
+	_footer_hint()
 	token_counter.visible = view == menu
 	if unlock_all_button != null:
 		unlock_all_button.visible = view == menu
+	if press_note != null:
+		press_note.visible = view == menu
 	match view:
 		menu:
 			_mark_menu()
@@ -3665,7 +3782,7 @@ func _load_board() -> void:
 	board_map_label.text = Maps.label(map)
 	board_status.text = Lang.t("Lädt …")
 	_fill_board([])
-	board.fetch(map["id"])
+	_board_request = board.fetch(map["id"])
 
 
 func _save_name() -> void:
@@ -3676,7 +3793,10 @@ func _save_name() -> void:
 	Sfx.play("select")
 
 
-func _show_board(entries: Array, _place: int, total: int, _kind: String, _map_place: int) -> void:
+func _show_board(entries: Array, _place: int, total: int, _kind: String, _map_place: int, request: int) -> void:
+	# Nur die zuletzt geladene Liste (beim schnellen Umschalten von Ort oder Liste antworten ältere später)
+	if request != _board_request:
+		return
 	_fill_board(entries)
 	if entries.is_empty():
 		board_status.text = Lang.t("Noch keine Einträge. Spiel eine Runde!")
@@ -3852,11 +3972,11 @@ func _load_board_mode() -> void:
 	board_status.text = Lang.t("Lädt …")
 	_fill_board([])
 	if board_mode == "tag":
-		board.fetch_daily(Daily.today())
+		_board_request = board.fetch_daily(Daily.today())
 		return
 	var map: Dictionary = Maps.LIST[board_map]
 	board_map_label.text = Maps.label(map)
-	board.fetch_overtime(map["id"])
+	_board_request = board.fetch_overtime(map["id"])
 
 
 # ---------------------------------------------------------------------------

@@ -524,7 +524,7 @@ func _load_track() -> void:
 		if ResourceLoader.exists("res://" + path):
 			stream = load("res://" + path) as AudioStreamOggVorbis
 		else:
-			var bytes := FileAccess.get_file_as_bytes(OS.get_executable_path().get_base_dir().path_join(path))
+			var bytes := FileAccess.get_file_as_bytes(music_dir().path_join(path))
 			stream = AudioStreamOggVorbis.load_from_buffer(bytes) if not bytes.is_empty() else null
 		if stream == null and key.ends_with(LONG_SUFFIX):
 			# Lange Fassung fehlt: die Spielfassung desselben Stücks
@@ -537,6 +537,19 @@ func _load_track() -> void:
 			key = first
 			stream = load(MusicIndex.TRACKS[first]["path"])
 		_play_track(_prepared(key, stream))
+
+
+## Ordner, in dem in den Desktop-Fassungen musik/ liegt: neben dem Programm, auf dem Mac neben „Token Defenders.app“
+## (das Programm steckt dort in Contents/MacOS, und was in der signierten App dazukäme, bräche ihre Signatur).
+static func music_dir() -> String:
+	return music_dir_for(OS.get_executable_path(), OS.has_feature("macos"))
+
+
+static func music_dir_for(executable: String, mac: bool) -> String:
+	var dir := executable.get_base_dir()
+	if mac and dir.ends_with(".app/Contents/MacOS"):
+		return dir.get_base_dir().get_base_dir().get_base_dir()
+	return dir
 
 
 ## Ein Stück, das noch nachlädt, ist überholt (ein anderes kommt aus dem Zwischenspeicher oder von hier): Download

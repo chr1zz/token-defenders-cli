@@ -7,12 +7,12 @@ class_name Encyclopedia
 
 ## Abschnitte in der Reihenfolge der Seite (Schlüssel in collect)
 const SECTIONS := ["heroes", "weapons", "evolutions", "fusions", "passives", "sets", "enemies", "bosses", "maps",
-	"pickups"]
+	"pickups", "interns"]
 ## Die Finance Bros in der Reihenfolge der Seite; Bosse stehen in BOSSES, der Snackautomat bei den Fundstücken
 const ENEMY_KINDS := [EnemyTypes.JUNIOR, EnemyTypes.BRO, EnemyTypes.KRYPTO, EnemyTypes.BERATER, EnemyTypes.BANKER,
 	EnemyTypes.PE, EnemyTypes.TRAINEE, EnemyTypes.MINI, EnemyTypes.HEDGE, EnemyTypes.ORCHESTRATOR, EnemyTypes.SUBAGENT, EnemyTypes.SAAS,
 	EnemyTypes.MINER, EnemyTypes.NFT_BRO, EnemyTypes.ADVISER, EnemyTypes.STROHMANN, EnemyTypes.JETSKI, EnemyTypes.AVATAR,
-	EnemyTypes.INFLUENCER, EnemyTypes.DAYTRADER, EnemyTypes.ALGO_BOT, EnemyTypes.AGENT]
+	EnemyTypes.INFLUENCER, EnemyTypes.DAYTRADER, EnemyTypes.ALGO_BOT, EnemyTypes.AGENT, EnemyTypes.SABOTEUR]
 ## Bosse und wann sie kommen (wie Spawner.EVENTS); was sie besonders macht, steht in bosses.gd. Die Endbosse
 ## kommen je Model (map), auf Ebene 1 um 16 Uhr mit dem Ereignis „finale“, ab Ebene 2 um 17 Uhr als Pflichttermin
 ## („duty“, kein Eintrag in Spawner.EVENTS).
@@ -79,7 +79,7 @@ const BOSSES := [
 		"es": "La reunión obligatoria en el Campus Cloud: enorme, con traje y una nube en lugar de piernas. Llega a las 17:00, y la hora de salida solo llega cuando cae. Migra a toda velocidad por el mapa (su trayectoria aparece antes en el suelo; donde aterriza queda una nube de datos) y te ata a un ancla con vendor lock-in: golpéala y quedarás libre. Con dos tercios escala con réplicas que apenas reciben daño; solo cuenta la instancia con la corona, y la corona salta. Si sales de su región, pagas egress. Con un tercio cae un cuarto a su alrededor y sigue girando. A quien quiera cancelar le dicen: el plazo de preaviso es… ilimitado.",
 		"zh": "云园区的强制会议：体型巨大，穿着西装，腿是一朵云。17 点出现，他倒下之前不能下班。他以迁移冲刺横扫地图（路线会先显示在地面上，落点会留下一团数据云），并用厂商锁定把你拴在锚点上：打中锚点就能挣脱。三分之二血量时，他会用副本扩容，副本几乎不受伤害；只有戴王冠的实例才算数，而王冠会跳来跳去。离开他的区域要付出口流量费。三分之一血量时，他周围四分之一的区域会宕机并继续旋转。想退订的人会听到：通知期为……无限期。",
 		"pt": "A reunião obrigatória do Campus Cloud: enorme, de terno, com uma nuvem no lugar das pernas. Chega às 17h, e o fim do expediente só vem quando ele cair. Ele migra pelo mapa em disparada (a rota aparece no chão antes, e onde ele aterrissa fica uma nuvem de dados) e prende você a uma âncora com vendor lock-in: acerte a âncora e você fica livre. Com dois terços da vida, ele escala com réplicas que quase não levam dano; só a instância com a coroa conta, e a coroa pula. Quem sai da região dele paga egress. Com um terço da vida, um quarto da área em volta dele sai do ar e fica girando. Quem tenta cancelar ouve: o prazo de aviso prévio é… ilimitado.",
-		"ja": "クラウドキャンパスの必須案件。スーツ姿の巨体で、脚の代わりに雲。17時に現れ、倒すまで定時退社はできません。スプリントでマップを横断して移行し（進路は先に床に表示、着地点にはデータクラウドが残ります）、ベンダーロックインであなたをアンカーにつなぎます。アンカーを攻撃すれば自由の身。HP残り3分の2からはほとんどダメージを受けないレプリカでスケールアウト。数えるのは王冠をかぶったインスタンスだけで、王冠は飛び移ります。彼のリージョンを出るとエグレス料金を払うことに。HP残り3分の1からは周囲の4分の1が障害で落ち、回転し続けます。解約しようとすると「解約予告期間は……無期限です」。"},
+		"ja": "クラウド拠点の必須案件。スーツ姿の巨体で、足の代わりに雲。17時に現れ、倒すまで定時退社はできません。スプリントでマップを横断して移行し（進路は先に床に表示、着地点にはデータクラウドが残ります）、ベンダーロックインであなたをアンカーにつなぎます。アンカーを攻撃すれば自由の身。HP残り3分の2からはほとんどダメージを受けないレプリカでスケールアウト。数えるのは王冠をかぶったインスタンスだけで、王冠は飛び移ります。彼のリージョンを出るとエグレス料金を払うことに。HP残り3分の1からは周囲の4分の1が障害で落ち、回転し続けます。解約しようとすると「解約予告期間は……無期限です」。"},
 	{"kind": EnemyTypes.WHALE, "event": "duty", "map": "halle",
 		"de": "Der Pflichttermin in der Mining-Halle: ein riesiger Wal mit Münze, der über den Boden schwimmt. Kommt um 17 Uhr, und Feierabend ist erst, wenn er fällt. Sein Kurs läuft unten als Linie mit: Im Pump (Kurs steigt, die Münze glänzt) ist er groß und schnell und nimmt nur halben Schaden, dazu kommt ein FOMO-Schwarm; im Dump (Kurs fällt, die Münze wird matt) schrumpft er und nimmt doppelten. Der Kurs knickt eine Sekunde vor dem Wechsel. Beim Kurs-Sprint läuft er die rote Zickzacklinie ab, beim Rug Pull werden Teppiche weggezogen: runter davon! Ab der Hälfte teilt er sich (Halving) in zwei Wale mit gegenläufigem Kurs, ab einem Viertel kommen Airdrops: Goldene Kisten bringen Tokens, graue explodieren. Am Ende sagt er nur: Das ist nur eine Korrektur!",
 		"en": "The mandatory meeting in the Mining Hall: a giant whale with a coin, swimming above the floor. Arrives at 5 PM, and quitting time only comes once he falls. His price runs along as a line at the bottom: in a pump (price rising, the coin shines) he is big and fast and takes only half damage, and a FOMO swarm joins in; in a dump (price falling, the coin goes dull) he shrinks and takes double. The line kinks one second before the switch. In his price sprint he runs the red zigzag line, in a rug pull the carpets get yanked away: get off them! At half health he splits (halving) into two whales with opposite prices, at a quarter come airdrops: gold crates bring tokens, grey ones explode. In the end all he says is: it's just a correction!",
@@ -93,7 +93,7 @@ const BOSSES := [
 		"es": "La reunión obligatoria en el Paraíso fiscal: una holding en tres cajas. Llega a las 17:00, y la hora de salida solo llega cuando cae la última. Primero una caja fuerte con ruedas que juega a los trileros: solo el buzón con la bolsa de dinero recibe daño. Cuando la bolsa se mueve, su trayectoria aparece en verde en el suelo; si estás dentro, te blanquean y pierdes tokens. Cuando revienta la caja fuerte, salta la empresa buzón: se teletransporta entre los buzones (el destino se marca antes), lanza extractos bancarios y llama a testaferros. En lo más hondo está el beneficiario real con su puro, y huye: atrápalo; a los 60 segundos se rinde. Cada 40 segundos ayuda una inspección fiscal: 6 segundos de daño doble. Al final: solo somos un buzón. Pregunte a la empresa matriz.",
 		"zh": "避税天堂的强制会议：一家分成三层的控股公司。17 点出现，最后一层倒下之前不能下班。先是一个装着轮子的保险柜在玩猜杯子：只有装着钱袋的信箱会受伤害。钱袋移动时，它的路线会以绿色显示在地面上；站在上面会被洗钱，损失 Token。保险柜爆开后，空壳公司跳出来：它会在信箱之间传送（目标会提前标出），扔银行对账单，还会叫来稻草人。最里面是叼着雪茄的实际受益人，他会逃跑：抓住他，60 秒后他会投降。每 40 秒会有一次税务稽查帮忙：6 秒内双倍伤害。最后只听到：我们只是个信箱。去问母公司吧。",
 		"pt": "A reunião obrigatória do Paraíso Fiscal: uma holding em três caixinhas. Chega às 17h, e o fim do expediente só vem quando a última cair. Primeiro, um cofre sobre rodas jogando o jogo dos copinhos: só a caixa postal com o saco de dinheiro leva dano. Quando o saco muda de lugar, a rota dele aparece verde no chão; quem estiver nela é lavado e perde tokens. Quando o cofre estoura, salta a Empresa de Fachada: ela se teletransporta entre as caixas postais (o destino é marcado antes), joga extratos bancários e chama laranjas. Bem lá no fundo está o Beneficiário Final, de charuto, e ele foge: encurrale-o, depois de 60 segundos ele desiste. A cada 40 segundos, uma auditoria fiscal ajuda: 6 segundos de dano em dobro. No fim, ouve-se: somos só uma caixa postal. Pergunte à empresa-mãe.",
-		"ja": "タックスヘイブンの必須案件。3重の箱に入った持株会社です。最後の1つを倒すまで定時退社はできません（17時に出現）。まずは車輪付きの金庫がカップ当てゲーム：ダメージが通るのは札束袋の入った郵便受けだけ。袋が移動するときは進路が床に緑で表示され、その上に立つとロンダリングされてトークンを失います。金庫が割れるとペーパーカンパニーが飛び出し、郵便受けの間をワープ（行き先は事前に表示）しながら口座明細を投げ、ダミー役員を呼びます。いちばん奥には葉巻をくわえた実質的支配者がいて、逃げ回ります。追い詰めれば60秒で降参。40秒ごとに税務調査が助けてくれます：6秒間ダメージ2倍。最後に「当社はただの郵便受けです。親会社にお問い合わせください」。"},
+		"ja": "タックスヘイブンの必須案件。3重の箱に入った持株会社です。最後の1つを倒すまで定時退社はできません（17時に出現）。まずは車輪付きの金庫がカップ当てゲーム：ダメージが通るのは金袋の入った郵便受けだけ。袋が移動するときは進路が床に緑で表示され、その上に立つとロンダリングされてトークンを失います。金庫が割れるとペーパーカンパニーが飛び出し、郵便受けの間をワープ（行き先は事前に表示）しながら取引明細を投げ、ダミー役員を呼びます。いちばん奥には葉巻をくわえた実質的支配者がいて、逃げ回ります。追い詰めれば60秒で降参。40秒ごとに税務調査が助けてくれます：6秒間ダメージ2倍。最後に「当社はただの郵便受けです。親会社にお問い合わせください」。"},
 	# Geheimer Boss (Bosses.SECRETS): erst nach der ersten Begegnung zu sehen (Unlocks.boss_seen), vorher „???“ mit Hinweis
 	{"kind": EnemyTypes.AVATAR_CEO, "more": [EnemyTypes.AVATAR_CLONE], "event": "duty", "map": "metaverse",
 		"de": "Der Pflichttermin im Metaverse: ein riesiger schwebender Kopf, der durch Wände fliegt. Kommt um 17 Uhr, und Feierabend ist erst, wenn er fällt. Zuerst hält er eine Keynote: Folien als breite Laserbahnen quer übers Bild, gestrichelt angekündigt. Dann teilt er sich in sechs Köpfe, nur der echte hat Beine; ein Klon platzt mit Konfetti und ruft Avatare. Danach kippt die Welt alle acht Sekunden zwischen virtuell und echt (Countdown und Scanbalken): Wände kommen und gehen, Gegner der anderen Ebene sind Drahtgitter und harmlos. Zuletzt der Pivot to AI: Er kopiert deine stärkste Waffe und schießt sie zurück. Zwischen den Phasen stürzt seine Keynote ab.",
@@ -101,42 +101,42 @@ const BOSSES := [
 		"es": "La reunión obligatoria en el Metaverso: una cabeza gigante flotante que atraviesa paredes. Llega a las 17:00, y la hora de salida solo llega cuando cae. Primero da una keynote: diapositivas como anchas franjas láser que cruzan la pantalla, anunciadas con contornos discontinuos. Luego se divide en seis cabezas y solo la de verdad tiene piernas; un clon revienta con confeti y llama a avatares. Después el mundo bascula cada ocho segundos entre lo virtual y lo real (cuenta atrás y barra de escaneo): las paredes aparecen y desaparecen, y los enemigos de la otra capa son de alambre e inofensivos. Al final llega el pivot to AI: copia tu arma más fuerte y te la devuelve. Entre fases, su keynote se cuelga.",
 		"zh": "元宇宙的强制会议：一颗能穿墙飞行的巨大漂浮头颅。17 点出现，他倒下之前不能下班。他先开发布会：幻灯片化作横穿画面的宽激光带，会先以虚线框预告。接着他分裂成六颗头，只有真身长着腿；分身被打爆会撒出彩带并召来虚拟化身。之后世界每八秒在虚拟与现实之间切换（倒计时和扫描条）：墙壁时有时无，另一层的敌人变成线框，不会造成伤害。最后是转型 AI：他复制你最强的武器反射回来。阶段之间他的发布会会崩溃。",
 		"pt": "A reunião obrigatória do Metaverso: uma cabeça gigante flutuante que atravessa paredes. Chega às 17h, e o fim do expediente só vem quando ele cair. Primeiro ele dá uma keynote: slides em forma de faixas largas de laser cruzando a tela, anunciadas com tracejado. Depois ele se divide em seis cabeças, e só a verdadeira tem pernas; um clone estoura em confete e chama avatares. Em seguida, o mundo alterna entre virtual e real a cada oito segundos (contagem regressiva e barra de escaneamento): paredes vêm e vão, e inimigos da outra camada viram wireframes inofensivos. Por fim, o pivot to AI: ele copia sua arma mais forte e atira de volta. Entre as fases, a keynote dele trava.",
-		"ja": "メタバースの必須案件。壁をすり抜けて飛ぶ巨大な浮遊頭部です。17時に現れ、倒すまで定時退社はできません。まずは基調講演：スライドが画面を横切る太いレーザーとなり、点線で予告されます。次に6つの頭に分裂し、脚があるのは本物だけ。クローンは紙吹雪とともに弾けてアバターを呼びます。その後、世界は8秒ごとに仮想と現実を行き来し（カウントダウンとスキャンバー）、壁が現れては消え、別レイヤーの敵はワイヤーフレームで無害。最後はAIへのピボット：あなたの最強の武器をコピーして撃ち返してきます。フェーズの合間には基調講演がクラッシュします。"},
+		"ja": "メタバースの必須案件。壁をすり抜けて飛ぶ巨大な浮遊頭部です。17時に現れ、倒すまで定時退社はできません。まずはキーノート：スライドが画面を横切る太いレーザーとなり、点線で予告されます。次に6つの頭に分裂し、足があるのは本物だけ。クローンは紙吹雪とともに弾けてアバターを呼びます。その後、世界は8秒ごとに仮想と現実を行き来し（カウントダウンとスキャンバー）、壁が現れては消え、別レイヤーの敵はワイヤーフレームで無害。最後はAIへのピボット：あなたの最強の武器をコピーして撃ち返してきます。フェーズの合間にはキーノートがクラッシュします。"},
 	{"kind": EnemyTypes.HFT, "event": "duty", "map": "handelssaal",
 		"de": "Der Pflichttermin im Handelssaal: ein riesiger Roboter mit acht Monitoren als Kopf. Kommt um 17 Uhr, und Feierabend ist erst, wenn er fällt. Zuerst Front-Running: Ein Geisterbild zeigt, wohin er gleich läuft, und dort kauft er Tokens und Koffer weg. Was er schnappt, wird ein Schild. Dann Spoofing: Bahnen werden angekündigt, die meisten zieht er zurück; echt sind nur die mit Stempel. Ab 40 % Handelsstopp: Die Arena schrumpft zum Achteck, die Horde wartet am Rand, und er greift mit Orderlinien an. Zum Schluss der Margin Call: Im Bullenmarkt nimmt er mehr Schaden, im Bärenmarkt holt er sich Leben zurück.",
-		"en": "The mandatory meeting in the Trading Floor: a giant robot with eight monitors for a head. Arrives at 5 PM, and quitting time only comes once he falls. First front-running: a ghost image shows where he is about to run, and there he buys up tokens and briefcases. Whatever he grabs becomes a shield. Then spoofing: lanes are announced, most of them he pulls back; only the ones with a stamp are real. From 40 % a trading halt: the arena shrinks to an octagon, the horde waits at the edge, and he attacks with order lines. Finally the margin call: in a bull market he takes more damage, in a bear market he wins back health.",
+		"en": "The mandatory meeting on the Trading Floor: a giant robot with eight monitors for a head. Arrives at 5 PM, and quitting time only comes once he falls. First front-running: a ghost image shows where he is about to run, and there he buys up tokens and briefcases. Whatever he grabs becomes a shield. Then spoofing: lanes are announced, most of them he pulls back; only the ones with a stamp are real. From 40% a trading halt: the arena shrinks to an octagon, the horde waits at the edge, and he attacks with order lines. Finally the margin call: in a bull market he takes more damage, in a bear market he wins back health.",
 		"es": "La reunión obligatoria en la Sala de mercados: un robot gigante con ocho monitores por cabeza. Llega a las 17:00, y la hora de salida solo llega cuando cae. Primero front-running: una imagen fantasma muestra adónde va a correr, y allí compra tokens y maletines. Lo que atrapa se convierte en escudo. Luego spoofing: se anuncian franjas y retira la mayoría; solo son reales las que llevan sello. Desde el 40 %, suspensión de la negociación: la arena se encoge hasta un octógono, la horda espera en el borde y él ataca con líneas de órdenes. Al final, el margin call: en mercado alcista recibe más daño, en mercado bajista recupera vida.",
 		"zh": "交易大厅的强制会议：一个以八块显示器为头的巨型机器人。17 点出现，他倒下之前不能下班。先是抢先交易：一个虚影显示他即将跑向哪里，他会在那里买走代币和公文包。他抢到的东西会变成护盾。接着是幌骗：会预告几条通道，大多数会被他撤回；只有带印章的才是真的。血量降到 40% 时停牌：场地缩成八边形，怪群在边缘等待，他用订单线攻击。最后是追加保证金：牛市时他受到更多伤害，熊市时他会回血。",
 		"pt": "A reunião obrigatória do Pregão: um robô gigante com oito monitores no lugar da cabeça. Chega às 17h, e o fim do expediente só vem quando ele cair. Primeiro, front-running: uma imagem fantasma mostra para onde ele vai correr, e lá ele compra todos os tokens e maletas. O que ele pega vira escudo. Depois, spoofing: rotas são anunciadas, e ele retira a maioria; só as que têm carimbo são de verdade. A partir de 40 % da vida, circuit breaker: a arena encolhe para um octógono, a horda espera na borda, e ele ataca com linhas de ordens. Por fim, a margin call: no mercado de alta ele leva mais dano, no de baixa ele recupera vida.",
-		"ja": "トレーディングフロアの必須案件。頭がモニター8台の巨大ロボットです。17時に現れ、倒すまで定時退社はできません。まずはフロントランニング：残像が行き先を示し、そこでトークンとケースを買い占めます。奪ったものは盾になります。次にスプーフィング：いくつもの進路が予告されますが、大半は取り消し。本物はハンコ付きのものだけ。HP40%からは取引停止：アリーナが八角形に縮み、群れは外周で待機し、彼は注文ラインで攻撃してきます。最後はマージンコール：強気相場では受けるダメージが増え、弱気相場ではHPを取り戻します。"},
+		"ja": "取引フロアの必須案件。頭がモニター8台の巨大ロボットです。17時に現れ、倒すまで定時退社はできません。まずはフロントランニング：残像が行き先を示し、そこでトークンとケースを買い占めます。奪ったものは盾になります。次に見せ玉：いくつもの進路が予告されますが、大半は取り消し。本物はスタンプ付きのものだけ。HP40%からは売買停止：アリーナが八角形に縮み、群れは外周で待機し、彼は注文ラインで攻撃してきます。最後は追証：強気相場では受けるダメージが増え、弱気相場ではHPを取り戻します。"},
 	{"kind": EnemyTypes.FRONTIER, "event": "duty", "map": "singularitaet",
 		"de": "Der Pflichttermin in der Singularität und der letzte Endboss: das Frontier-Modell, ein Kern aus Licht mit kreisenden Ringen, größer als alles davor. Kommt um 17 Uhr, und Feierabend ist erst, wenn es fällt. Es hat dir die ganze Runde zugesehen. Im Pretraining sagt es voraus, wohin du läufst, und schlägt dort ein: Lauf anders als sonst. Im Fine-Tuning kombiniert es je zwei Angriffe anderer Endbosse. Im Alignment kämpfen 30 Sekunden lang ein paar Finance Bros auf deiner Seite (grünes Abzeichen mit Herz), und es greift schwächer an. In der Singularität schrumpft die Welt zu einem Ring um das Modell: Wellen aus Geschossen mit Lücken, und Schaden nimmt es nur, während es nachdenkt.",
 		"en": "The mandatory meeting in the Singularity and the last final boss: the Frontier Model, a core of light with orbiting rings, bigger than anything before. Arrives at 5 PM, and quitting time only comes once it falls. It has been watching you all round. In pretraining it predicts where you will run and strikes there: move differently than usual. In fine-tuning it combines two attacks of other final bosses at a time. In alignment a few Finance Bros fight on your side for 30 seconds (green badge with a heart), and it attacks more weakly. In the singularity the world shrinks to a ring around the model: waves of bullets with gaps, and it only takes damage while it is thinking.",
 		"es": "La reunión obligatoria en la Singularidad y el último jefe final: el Modelo Frontier, un núcleo de luz con anillos que giran, más grande que todo lo anterior. Llega a las 17:00, y la hora de salida solo llega cuando cae. Te ha estado observando toda la partida. En el preentrenamiento predice adónde vas a correr y golpea allí: muévete distinto de lo habitual. En el ajuste fino combina cada vez dos ataques de otros jefes finales. En el alineamiento, unos cuantos Finance Bros luchan de tu lado durante 30 segundos (insignia verde con un corazón) y él ataca con menos fuerza. En la singularidad el mundo se encoge hasta un anillo alrededor del modelo: oleadas de proyectiles con huecos, y solo recibe daño mientras piensa.",
 		"zh": "奇点的强制会议，也是最后一个最终 Boss：前沿模型，一颗被旋转光环环绕的光核，比之前的一切都大。17 点出现，它倒下之前不能下班。它整局都在观察你。预训练阶段它会预测你要跑向哪里并在那里轰击：换一种你平时不会走的路线。微调阶段它每次组合两种其他最终 Boss 的攻击。对齐阶段会有几个 Finance Bro 站在你这边战斗 30 秒（带爱心的绿色徽章），它的攻击也会变弱。奇点阶段世界缩成围绕模型的一个圆环：带缺口的弹幕波，只有在它思考时才会受到伤害。",
 		"pt": "A reunião obrigatória da Singularidade e o último boss final: o Modelo Frontier, um núcleo de luz com anéis em órbita, maior que tudo o que veio antes. Chega às 17h, e o fim do expediente só vem quando ele cair. Ele ficou observando você a partida inteira. No pretraining, ele prevê para onde você vai correr e ataca ali: corra diferente do normal. No fine-tuning, ele combina dois ataques de outros bosses finais de cada vez. No alignment, alguns Finance Bros lutam do seu lado por 30 segundos (distintivo verde com coração), e ele ataca mais fraco. Na singularidade, o mundo encolhe para um anel em volta do modelo: ondas de projéteis com brechas, e ele só leva dano enquanto está pensando.",
-		"ja": "シンギュラリティの必須案件にして最後のラスボス、フロンティアモデル。回るリングをまとった光の核で、これまでの何よりも巨大です。17時に現れ、倒すまで定時退社はできません。このプレイの間、ずっとあなたを見ていました。事前学習ではあなたの行き先を予測してそこを撃ちます。いつもと違う動きを。ファインチューニングでは他のラスボスの攻撃を2つずつ組み合わせます。アライメントでは30秒間、数人のFinance Brosがあなたの味方として戦い（ハート付きの緑のバッジ）、攻撃も弱まります。シンギュラリティでは世界がモデルを囲むリングに縮みます。隙間のある弾幕の波が押し寄せ、ダメージが通るのは思考中だけです。"},
+		"ja": "シンギュラリティの必須案件にして最後のラスボス、フロンティアモデル。回るリングをまとった光の核で、これまでの何よりも巨大です。17時に現れ、倒すまで定時退社はできません。このプレイの間、ずっとあなたを見ていました。事前学習ではあなたの行き先を予測してそこを撃ちます。いつもと違う動きを。ファインチューニングでは他のラスボスの攻撃を2つずつ組み合わせます。アライメントでは30秒間、数体のFinance Brosがあなたの味方として戦い（ハート付きの緑のバッジ）、攻撃も弱まります。シンギュラリティでは世界がモデルを囲むリングに縮みます。隙間のある弾幕の波が押し寄せ、ダメージが通るのは思考中だけです。"},
 	{"kind": EnemyTypes.CEO_LEDER, "more": [EnemyTypes.BUYER], "event": "secret", "secret": true,
 		"de": "Der geheime Boss der Überstunden in der Mining-Halle, mit großem Auftritt: The more you buy, the more you save! Erst muss die Lederjacke runter (sie hält einiges ab), dann er selbst. Er wirft Grafikkarten und ohne Jacke auch Chips (der Landeplatz leuchtet vorher rot) und ruft eine Warteschlange von Käufern: Wer bis zu ihm kommt, kauft, und er bekommt Leben zurück. Belohnung: ein dicker Koffer.",
 		"en": "The secret overtime boss in the Mining Hall, with a big entrance: the more you buy, the more you save! First the leather jacket has to come off (it soaks up a lot), then him. He throws graphics cards, and without the jacket chips too (the landing spot glows red first), and calls a queue of buyers: anyone who reaches him buys, and he gets health back. Reward: a fat briefcase.",
 		"es": "El jefe secreto de las horas extra en la Sala de minería, con gran entrada: the more you buy, the more you save! Primero hay que quitarle la chaqueta de cuero (aguanta bastante), luego a él. Lanza tarjetas gráficas y, sin chaqueta, también chips (el punto de impacto brilla antes en rojo), y llama a una cola de compradores: quien llega hasta él compra, y él recupera vida. Recompensa: un maletín gordo.",
 		"zh": "挖矿大厅加班时的隐藏 Boss，登场排场很大：The more you buy, the more you save！先得扒掉他的皮夹克（能挡不少伤害），再打他本人。他会扔显卡，脱掉夹克后还会扔芯片（落点会先亮红），还会叫来一队买家：走到他面前的人都会买，他就会回血。奖励：一个厚厚的公文包。",
 		"pt": "O boss secreto das horas extras no Galpão de Mineração, com entrada triunfal: The more you buy, the more you save! Primeiro a jaqueta de couro tem que sair (ela segura bastante coisa), depois ele. Ele arremessa placas de vídeo e, sem a jaqueta, também chips (o ponto de queda brilha vermelho antes) e chama uma fila de compradores: quem chega até ele compra, e ele recupera vida. Recompensa: uma maleta recheada.",
-		"ja": "マイニングホールの残業に現れる秘密のボス。登場は派手に「The more you buy, the more you save!」。まずはレザージャケットを脱がせ（かなりのダメージを防ぎます）、それから本人を。グラフィックボードを投げ、ジャケットを脱ぐとチップも投げます（着地点は先に赤く光ります）。さらに購入待ちの行列を呼び、彼のもとまでたどり着いた客が買うたびにHPが回復します。報酬：分厚いアタッシュケース。"},
+		"ja": "マイニングホールの残業に現れる隠しボス。登場は派手に「The more you buy, the more you save!」。まずはレザージャケットを脱がせ（かなりのダメージを防ぎます）、それから本人を。グラフィックボードを投げ、ジャケットを脱ぐとチップも投げます（着地点は先に赤く光ります）。さらに購入待ちの行列を呼び、彼のもとまでたどり着いた客が買うたびにHPが回復します。報酬：分厚いアタッシュケース。"},
 	{"kind": EnemyTypes.YACHT_INVESTOR, "more": [EnemyTypes.BODYGUARD], "event": "secret", "secret": true, "seen": "boss:yacht",
 		"de": "Der geheime Gast der Überstunden in der Steueroase: Ein Schiffshorn kündigt ihn an, dann legt seine Yacht an. Er wirft Champagnerkorken (die Landeplätze leuchten vorher als Ringe) und schickt Bodyguards, die sich zwischen ihn und dich stellen. Ab der Hälfte ist die Party vorbei: schneller, dazu ein Korkenregen rings um dich. Belohnung: ein dicker Koffer.",
 		"en": "The secret overtime guest in the Tax Haven: a ship's horn announces him, then his yacht docks. He throws champagne corks (the landing spots light up as rings first) and sends bodyguards who stand between him and you. At half health the party is over: faster, plus a rain of corks all around you. Reward: a fat briefcase.",
 		"es": "El invitado secreto de las horas extra en el Paraíso fiscal: lo anuncia una sirena de barco y luego atraca su yate. Lanza corchos de champán (los puntos de impacto se iluminan antes como anillos) y manda guardaespaldas que se ponen entre él y tú. A mitad de vida se acaba la fiesta: más rápido y con una lluvia de corchos a tu alrededor. Recompensa: un maletín gordo.",
 		"zh": "避税天堂加班时的隐藏来客：先是一声船笛，然后他的游艇靠岸。他会扔香槟软木塞（落点会先亮起圆环），还会派保镖挡在你和他之间。血量一半时派对结束：他变得更快，还会在你周围下一场软木塞雨。奖励：一个厚厚的公文包。",
 		"pt": "O convidado secreto das horas extras no Paraíso Fiscal: uma buzina de navio anuncia a chegada, e então o iate dele atraca. Ele arremessa rolhas de champanhe (os pontos de queda acendem como anéis antes) e manda guarda-costas que se colocam entre ele e você. Com metade da vida, a festa acaba: ele fica mais rápido, e ainda cai uma chuva de rolhas ao seu redor. Recompensa: uma maleta recheada.",
-		"ja": "タックスヘイブンの残業に現れる秘密のゲスト。汽笛が鳴り響き、ヨットが接岸します。シャンパンのコルクを投げ（着地点は先にリングで光ります）、ボディーガードを送り込んで彼とあなたの間に立たせます。HPが半分を切るとパーティーはおしまい：速くなり、あなたの周りにコルクの雨が降ります。報酬：分厚いアタッシュケース。"},
+		"ja": "タックスヘイブンの残業に現れる隠しゲスト。汽笛が鳴り響き、ヨットが接岸します。シャンパンのコルクを投げ（着地点は先にリングで光ります）、ボディガードを送り込んで彼とあなたの間に立たせます。HPが半分を切るとパーティーはおしまい：速くなり、あなたの周りにコルクの雨が降ります。報酬：分厚いアタッシュケース。"},
 	{"kind": EnemyTypes.HAUSMEISTER, "event": "secret", "secret": true, "seen": "boss:hausmeister",
 		"de": "Der geheime Gast der Überstunden in der Singularität: Erst brummt irgendwo ein Staubsauger, dann kommt er. Um ihn liegt ein Sog-Kreis: Tokens und Funde darin saugt er weg (Koffer nicht), und wer drinsteht, wird sanft herangezogen. Er will an die Steckdose des Modells (Blitz-Zeichen, das Kabel zeigt den Weg). Steckt er ein, pulsiert das Licht ruhig, dann ist für ein paar Sekunden Stromausfall, und das immer wieder, bis er fällt. Dann lässt er einen dicken Koffer fallen, und aus dem Beutel kommt zurück, was er eingesaugt hat.",
 		"en": "The secret overtime guest in the Singularity: first a vacuum cleaner hums somewhere, then he arrives. A suction circle surrounds him: he vacuums up tokens and finds inside it (not briefcases), and anyone standing in it gets gently pulled in. He wants to reach the model's power socket (lightning sign, the cable shows the way). Once he plugs in, the light pulses calmly, then there is a power cut for a few seconds, again and again until he falls. Then he drops a fat briefcase, and his bag gives back what he vacuumed up.",
 		"es": "El invitado secreto de las horas extra en la Singularidad: primero zumba una aspiradora en algún sitio y luego llega él. Lo rodea un círculo de succión: aspira los tokens y hallazgos que hay dentro (los maletines no) y a quien esté dentro lo atrae suavemente. Quiere llegar al enchufe del modelo (señal de rayo, el cable marca el camino). Cuando enchufa, la luz pulsa con calma y luego hay un apagón de unos segundos, una y otra vez hasta que cae. Entonces suelta un maletín gordo y su bolsa devuelve lo que aspiró.",
 		"zh": "奇点加班时的隐藏来客：先是某处传来吸尘器的嗡嗡声，然后他就来了。他周围有一个吸力圈：圈内的代币和掉落物都会被他吸走（公文包除外），站在圈里的人也会被慢慢吸过去。他想走到模型的插座那里（闪电标志，电线指明了方向）。一旦插上电，灯光会平缓地脉动，随后停电几秒钟，如此反复，直到他倒下。倒下时他会掉落一个大公文包，袋子里吸走的东西也会还回来。",
 		"pt": "O convidado secreto das horas extras na Singularidade: primeiro um aspirador ronca em algum lugar, depois ele chega. Em volta dele há um círculo de sucção: ele aspira tokens e achados lá dentro (maletas, não), e quem estiver dentro é puxado de leve. Ele quer chegar à tomada do modelo (símbolo de raio, o cabo mostra o caminho). Quando ele pluga, a luz pulsa calma, e então vem um apagão de alguns segundos, de novo e de novo, até ele cair. Aí ele solta uma maleta recheada, e do saco dele volta tudo o que ele aspirou.",
-		"ja": "シンギュラリティの残業に現れる秘密のゲスト。どこかで掃除機がうなったら、彼の登場です。周りには吸引の円があり、中のトークンや拾い物を吸い込み（アタッシュケースは除く）、中に立っていると少しずつ引き寄せられます。狙いはモデルのコンセント（稲妻マーク、ケーブルが道を示します）。差し込むと照明が穏やかに脈打ち、数秒間の停電。倒すまでこれが繰り返されます。倒すと分厚いアタッシュケースを落とし、袋からは吸い込んだものが戻ってきます。"},
+		"ja": "シンギュラリティの残業に現れる隠しゲスト。どこかで掃除機がうなったら、彼の登場です。周りには吸引の円があり、中のトークンやドロップ品を吸い込み（アタッシュケースは除く）、中に立っていると少しずつ引き寄せられます。狙いはモデルのコンセント（稲妻マーク、ケーブルが道を示します）。差し込むと照明が穏やかに脈打ち、数秒間の停電。倒すまでこれが繰り返されます。倒すと分厚いアタッシュケースを落とし、袋からは吸い込んだものが戻ってきます。"},
 ]
 ## Hinweis auf den geheimen Boss, solange man ihn noch nicht getroffen hat (Enzyklopädie im Spiel und Infoseite: „???“)
 const SECRET_HINT := {
@@ -145,7 +145,7 @@ const SECRET_HINT := {
 	"es": "Un jefe secreto. Si haces horas extra en la Sala de minería, quizá lo conozcas.",
 	"zh": "一个隐藏 Boss。在挖矿大厅加班，也许就能遇到他。",
 	"pt": "Um boss secreto. Quem fizer hora extra no Galpão de Mineração talvez o conheça.",
-	"ja": "秘密のボス。マイニングホールで残業すると、出会えるかもしれません。",
+	"ja": "隠しボス。マイニングホールで残業すると、出会えるかもしれません。",
 }
 ## Hinweis auf den geheimen Gast der Steueroase (Yacht-Investor), solange man ihn noch nicht getroffen hat
 const YACHT_HINT := {
@@ -154,7 +154,7 @@ const YACHT_HINT := {
 	"es": "Un invitado secreto. Si haces horas extra en el Paraíso fiscal, quizá lo conozcas.",
 	"zh": "一位隐藏来客。在避税天堂加班，也许就能遇到他。",
 	"pt": "Um convidado secreto. Quem fizer hora extra no Paraíso Fiscal talvez o conheça.",
-	"ja": "秘密のゲスト。タックスヘイブンで残業すると、出会えるかもしれません。",
+	"ja": "隠しゲスト。タックスヘイブンで残業すると、出会えるかもしれません。",
 }
 ## Hinweis auf den geheimen Gast der Singularität (Hausmeister), solange man ihn noch nicht getroffen hat
 const HAUSMEISTER_HINT := {
@@ -163,7 +163,7 @@ const HAUSMEISTER_HINT := {
 	"es": "Un invitado secreto. Si haces horas extra en la Singularidad, quizá lo conozcas.",
 	"zh": "一位隐藏来客。在奇点加班，也许就能遇到他。",
 	"pt": "Um convidado secreto. Quem fizer hora extra na Singularidade talvez o conheça.",
-	"ja": "秘密のゲスト。シンギュラリティで残業すると、出会えるかもしれません。",
+	"ja": "隠しゲスト。シンギュラリティで残業すると、出会えるかもしれません。",
 }
 ## Hinweis auf das Offshore-Konto (geheimer Gegenstand) und den Schließfach-Koffer, solange das Konto nicht gefunden ist
 const OFFSHORE_HINT := {
@@ -172,7 +172,7 @@ const OFFSHORE_HINT := {
 	"es": "Un objeto secreto. Si derrotas al invitado secreto del Paraíso fiscal, quizá lo encuentres.",
 	"zh": "一件隐藏道具。击败避税天堂的隐藏来客，也许就能找到它。",
 	"pt": "Um item secreto. Quem derrotar o convidado secreto do Paraíso Fiscal talvez o encontre.",
-	"ja": "秘密のアイテム。タックスヘイブンの秘密のゲストを倒すと、見つかるかもしれません。",
+	"ja": "隠しアイテム。タックスヘイブンの隠しゲストを倒すと、見つかるかもしれません。",
 }
 const VAULT_HINT := {
 	"de": "Ein geheimes Fundstück. Wer den geheimen Gast der Steueroase besiegt, findet es vielleicht.",
@@ -180,7 +180,7 @@ const VAULT_HINT := {
 	"es": "Un hallazgo secreto. Si derrotas al invitado secreto del Paraíso fiscal, quizá lo encuentres.",
 	"zh": "一件隐藏拾取物。击败避税天堂的隐藏来客，也许就能找到它。",
 	"pt": "Um achado secreto. Quem derrotar o convidado secreto do Paraíso Fiscal talvez o encontre.",
-	"ja": "秘密の拾い物。タックスヘイブンの秘密のゲストを倒すと、見つかるかもしれません。",
+	"ja": "隠しドロップ。タックスヘイブンの隠しゲストを倒すと、見つかるかもしれません。",
 }
 ## Hinweis auf die geheime Waffe (Die Grafikkarte) und ihre Entwicklung, solange sie noch nicht frei ist
 const SECRET_WEAPON_HINT := {
@@ -189,7 +189,7 @@ const SECRET_WEAPON_HINT := {
 	"es": "Un arma secreta. Si derrotas al jefe secreto, quizá la encuentres.",
 	"zh": "一件隐藏武器。击败隐藏 Boss，也许就能找到它。",
 	"pt": "Uma arma secreta. Quem derrotar o boss secreto talvez a encontre.",
-	"ja": "秘密の武器。秘密のボスを倒すと、見つかるかもしれません。",
+	"ja": "隠し武器。隠しボスを倒すと、見つかるかもしれません。",
 }
 ## Hinweis auf das geheime Fundstück (Backofen), solange Die Grafikkarte nicht gefunden ist
 const OVEN_HINT := {
@@ -198,7 +198,7 @@ const OVEN_HINT := {
 	"es": "Un hallazgo secreto. Si derrotas al jefe secreto, quizá lo encuentres.",
 	"zh": "一件隐藏拾取物。击败隐藏 Boss，也许就能找到它。",
 	"pt": "Um achado secreto. Quem derrotar o boss secreto talvez o encontre.",
-	"ja": "秘密の拾い物。秘密のボスを倒すと、見つかるかもしれません。",
+	"ja": "隠しドロップ。隠しボスを倒すと、見つかるかもしれません。",
 }
 ## Was die Finance Bros besonders macht (Tactics)
 const ENEMIES := {
@@ -285,7 +285,7 @@ const ENEMIES := {
 		"es": "Una cabeza flotante sin piernas, en el Metaverso desde las 9:30, a veces en nubes enteras. Poca vida, pero atraviesa los obstáculos que a ti te frenan. Las piernas llegan en la próxima actualización.",
 		"zh": "一颗没有腿的漂浮头颅，9:30 起出现在元宇宙，有时成群结队。血不多，但能直接穿过挡住你的障碍物。腿会在下次更新里加上。",
 		"pt": "Uma cabeça flutuante sem pernas, no Metaverso a partir das 9h30, às vezes em nuvens inteiras. Pouca vida, mas atravessa obstáculos que seguram você. As pernas vêm na próxima atualização.",
-		"ja": "脚のない浮遊する頭。9:30からメタバースに現れ、ときには群れで。HPは少ないものの、あなたを阻む障害物をすり抜けて飛んできます。脚は次のアップデートで実装予定。"},
+		"ja": "足のない浮遊する頭。9:30からメタバースに現れ、ときには群れで。HPは少ないものの、あなたを阻む障害物をすり抜けて飛んできます。足は次のアップデートで実装予定。"},
 	EnemyTypes.INFLUENCER: {
 		"de": "Mit Selfiestick und Ringlicht, ab 11 Uhr im Metaverse. Hält Abstand und macht alle Gegner in ihrem Ring schneller (Hype): Gehypte tragen eine rot-cyane Doppelkontur und ziehen Tempostriche hinter sich her. Zuerst erledigen.",
 		"en": "With a selfie stick and ring light, in the Metaverse from 11 AM. Keeps her distance and makes every enemy inside her ring faster (hype): hyped ones wear a red and cyan double outline and leave speed lines behind. Take her out first.",
@@ -296,17 +296,17 @@ const ENEMIES := {
 	EnemyTypes.DAYTRADER: {
 		"de": "Weißes Hemd, rote Weste, Headset und in jeder Hand ein Handy, ab kurz nach 9 Uhr im Handelssaal. Sein Tempo folgt dem Marktindex oben im Bild: Im Bullenmarkt rennt er, im Bärenmarkt schleicht er, und in der Börsenglocke ist es umgekehrt.",
 		"en": "White shirt, red vest, a headset and a phone in each hand, on the Trading Floor from just after 9 AM. His speed follows the market index at the top of the screen: in a bull market he runs, in a bear market he crawls, and when the opening bell rings it's the other way round.",
-		"es": "Camisa blanca, chaleco rojo, auriculares y un móvil en cada mano, en la Sala de operaciones desde poco después de las 9:00. Su velocidad sigue al índice del mercado arriba en la pantalla: en mercado alcista corre, en mercado bajista se arrastra, y con la campana de la bolsa es al revés.",
+		"es": "Camisa blanca, chaleco rojo, auriculares y un móvil en cada mano, en la Sala de mercados desde poco después de las 9:00. Su velocidad sigue al índice del mercado arriba en la pantalla: en mercado alcista corre, en mercado bajista se arrastra, y con la campana de la bolsa es al revés.",
 		"zh": "白衬衫、红马甲、戴着耳麦，两只手各拿一部手机，9 点刚过就出现在交易大厅。他的速度跟随屏幕上方的市场指数：牛市里狂奔，熊市里慢吞吞，交易所钟声响起时则正好相反。",
 		"pt": "Camisa branca, colete vermelho, headset e um celular em cada mão, no Pregão a partir de pouco depois das 9h. A velocidade dele segue o índice do mercado no alto da tela: no mercado de alta ele corre, no de baixa ele se arrasta, e quando toca o sino da bolsa é ao contrário.",
-		"ja": "白シャツに赤ベスト、ヘッドセット、両手にスマホ。9時過ぎからトレーディングフロアに登場。速度は画面上の市場指数に連動：強気相場では走り、弱気相場ではのろのろ。取引所の鐘が鳴っている間は逆になります。"},
+		"ja": "白シャツに赤ベスト、ヘッドセット、両手にスマホ。9時過ぎから取引フロアに登場。速度は画面上の市場指数に連動：強気相場では走り、弱気相場ではのろのろ。取引所の鐘が鳴っている間は逆になります。"},
 	EnemyTypes.ALGO_BOT: {
 		"de": "Kantiger Roboter mit Sichtband, ab 10:30 im Handelssaal, ab 12 Uhr in ganzen Reihen. Fährt nur auf den Linien eines unsichtbaren Rasters, waagerecht oder senkrecht, und biegt an Kreuzungen zur Figur ab. Sehr schnell, aber wenig Leben: Wer quer zu seiner Bahn ausweicht, ist sicher.",
 		"en": "A boxy robot with a visor, on the Trading Floor from 10:30 AM, from noon in whole rows. Moves only along the lines of an invisible grid, horizontally or vertically, and turns toward you at crossings. Very fast but fragile: step out of his lane sideways and you're safe.",
-		"es": "Robot cuadrado con visor, en la Sala de operaciones desde las 10:30, desde las 12:00 en filas enteras. Solo se mueve por las líneas de una cuadrícula invisible, en horizontal o en vertical, y gira hacia ti en los cruces. Muy rápido, pero con poca vida: apártate de su carril de lado y estarás a salvo.",
+		"es": "Robot cuadrado con visor, en la Sala de mercados desde las 10:30, desde las 12:00 en filas enteras. Solo se mueve por las líneas de una cuadrícula invisible, en horizontal o en vertical, y gira hacia ti en los cruces. Muy rápido, pero con poca vida: apártate de su carril de lado y estarás a salvo.",
 		"zh": "方方正正的机器人，带一条视窗，10:30 起出现在交易大厅，12 点起成排出现。它只沿着一张看不见的网格线移动，横向或纵向，并在交叉口转向你。速度极快但血很少：横着躲开它的轨道就安全了。",
 		"pt": "Robô quadradão com visor, no Pregão a partir das 10h30 e, a partir das 12h, em fileiras inteiras. Só anda nas linhas de uma grade invisível, na horizontal ou na vertical, e vira na direção do personagem nos cruzamentos. Muito rápido, mas com pouca vida: quem desvia para o lado da rota dele fica seguro.",
-		"ja": "バイザー付きの角ばったロボット。10:30からトレーディングフロアに、12時からは列をなして現れます。見えない格子の線上だけを縦か横に進み、交差点でキャラクターの方へ曲がります。とても速いもののHPは少なめ。進路と直角に避ければ安全です。"},
+		"ja": "バイザー付きの角ばったロボット。10:30から取引フロアに、12時からは列をなして現れます。見えない格子の線上だけを縦か横に進み、交差点でキャラクターの方へ曲がります。とても速いもののHPは少なめ。進路と直角に避ければ安全です。"},
 	EnemyTypes.AGENT: {
 		"de": "Dunkler Anzug, Sonnenbrille, Knopf im Ohr, ab halb zehn in der Singularität. Kopiert die Fähigkeit des nächsten Gegners neben ihm: Sprung, Ansturm, Rutschen oder Folie und Meeting. Das Zeichen über seinem Kopf zeigt, was er gerade kann, und er holt sichtbar aus wie das Original.",
 		"en": "Dark suit, sunglasses, an earpiece, in the Singularity from half past nine. Copies the ability of the nearest enemy next to him: lunge, charge, slide, or slides and meetings. The sign above his head shows what he can do right now, and he winds up visibly just like the original.",
@@ -314,6 +314,13 @@ const ENEMIES := {
 		"zh": "深色西装、墨镜、耳麦，9:30 起出现在奇点。他会复制身边最近敌人的能力：扑击、冲锋、滑行，或者幻灯片和会议。头顶的标志显示他现在会什么，蓄力时和原版一样看得见。",
 		"pt": "Terno escuro, óculos escuros, ponto no ouvido, na Singularidade a partir das 9h30. Copia a habilidade do inimigo mais próximo: salto, investida, deslize ou slide e reunião. O símbolo acima da cabeça mostra o que ele sabe fazer no momento, e ele toma impulso bem à vista, igualzinho ao original.",
 		"ja": "ダークスーツにサングラス、耳にはイヤホン。9:30からシンギュラリティに登場。いちばん近くの敵の能力をコピーします：飛びかかり、突進、滑走、またはスライドと会議。頭上のマークが今使える能力を示し、オリジナルと同じく目に見えて振りかぶります。"},
+	EnemyTypes.SABOTEUR: {
+		"de": "Dunkler Anzug, schwarze Mütze, Kabelschere in der Hand. Kommt nur in Rack 42 aus den Kabelschächten und läuft nicht zu dir, sondern zum Server. Steht er daneben, schneidet er ihm Leben ab: Fang ihn ab, bevor er ankommt.",
+		"en": "Dark suit, black beanie, wire cutters in hand. Only shows up in Rack 42, crawling out of the cable shafts, and heads for the server instead of you. Once he's next to it, he cuts away its health: intercept him before he gets there.",
+		"es": "Traje oscuro, gorro negro y unas tenazas en la mano. Solo aparece en el Rack 42, saliendo de los conductos de cables, y no va a por ti, sino a por el servidor. Si llega a su lado, le corta vida: intercéptalo antes de que llegue.",
+		"zh": "深色西装、黑色毛线帽，手里拿着剪线钳。只在 Rack 42 里从电缆井钻出来，他不冲你来，而是直奔服务器。一旦站到服务器旁边，就会剪掉它的生命：在他赶到之前拦住他。",
+		"pt": "Terno escuro, gorro preto, alicate de corte na mão. Só aparece no Rack 42, saindo dos dutos de cabos, e não vai atrás do personagem, e sim do servidor. Se chegar ao lado dele, corta a vida do servidor: intercepte-o antes que ele chegue.",
+		"ja": "ダークスーツに黒いニット帽、手にはケーブルカッター。Rack 42 でだけケーブルシャフトから現れ、キャラクターではなくサーバーへ向かいます。隣にたどり着くとサーバーのHPを削るので、着く前に止めましょう。"},
 	EnemyTypes.ADVISER: {
 		"de": "Grau meliert, Brille, Akte unterm Arm, ab 11 Uhr in der Steueroase. Hält Abstand und gibt Finance Bros in seiner Nähe einen blauen Abschreibungs-Schild, der zwei Treffer schluckt; ein Faden zeigt, wen er schützt. Fällt er, sind alle seine Schilde weg: Erst ihn ausschalten lohnt sich.",
 		"en": "Greying, glasses, a file under his arm, in the Tax Haven from 11 AM. Keeps his distance and gives nearby finance bros a blue write-off shield that soaks up two hits; a thread shows whom he protects. Once he falls, all his shields are gone: take him out first.",
@@ -355,7 +362,7 @@ const ENEMIES := {
 		"es": "Lleva el maletín. Si te acercas demasiado, salta lejos («¡Short!»); desde la distancia lanza un abanico de tres cotizaciones.",
 		"zh": "拎着公文包。靠得太近他会跳开（“做空！”），在远处则甩出一扇三张的行情单。",
 		"pt": "Carrega a maleta. Chegue perto demais e ele pula para longe (“Short!”); de longe, arremessa um leque de três papeletas de cotação.",
-		"ja": "アタッシュケースを持っています。近づきすぎると飛びのき（「ショート！」）、離れたところからは3枚の相場表を扇状に投げてきます。"},
+		"ja": "アタッシュケースを持っています。近づきすぎると飛びのき（「ショート！」）、離れたところからは3枚の売買伝票を扇状に投げてきます。"},
 }
 const PICKUPS := [
 	{"id": "pizza", "de": ["Pizza", "Heilt. Steckt in Snackautomaten, Kisten und Champagnerkühlern."],
@@ -385,7 +392,7 @@ const PICKUPS := [
 		"ja": ["アタッシュケース", "ヘッジファンドマネージャーとボスが落とします。中身はアップグレード、進化、フュージョンのいずれかで、ボスからはもっと。運が良ければジャックポット：3つ（開けた人の髪が紫に）、まれに5つ（金と紫）。"]},
 	# Merge-Request (Fusions-Fund, 30.11.2026): Das Bild heißt wie die Kennung (Zelle „merge“ im Atlas der Fundstücke)
 	{"id": "merge", "de": ["Merge-Request", "Liegt einmal je Runde weit draußen: Gerücht, „?“ und Pfeil zeigen den Weg, hinlaufen genügt. Verschmilzt zwei Waffen, die zusammen eine Fusion ergeben, auch wenn sie noch nicht ausgebaut sind; ohne ein solches Paar wartet er und wirkt, sobald eines da ist."],
-		"en": ["Merge Request", "Lies far out once per run: a rumour, a “?” and an arrow point the way, and just walking up to it is enough. Fuses two weapons that make a fusion together, even if they aren't maxed out yet; without such a pair it waits and kicks in as soon as you have one."],
+		"en": ["Merge Request", "Lies far out once per run: a rumor, a “?” and an arrow point the way, and just walking up to it is enough. Fuses two weapons that make a fusion together, even if they aren't maxed out yet; without such a pair it waits and kicks in as soon as you have one."],
 		"es": ["Solicitud de fusión", "Aparece una vez por partida muy lejos: un rumor, un «?» y una flecha señalan el camino, y basta con acercarse. Fusiona dos armas que forman una fusión, aunque aún no estén al máximo; sin esa pareja espera y hace efecto en cuanto la tengas."],
 		"zh": ["合并请求", "每局会在很远的地方出现一次：传闻、“?”和箭头会指路，走过去就能拿到。把能组成融合的两把武器融合在一起，哪怕它们还没练满；暂时没有这样的一对时，它会等着，一凑成就生效。"],
 		"pt": ["Merge Request", "Aparece uma vez por partida, bem longe: o boato, o “?” e a seta mostram o caminho, e basta ir até lá. Funde duas armas que juntas formam uma fusão, mesmo que ainda não estejam no máximo; sem um par assim, ele espera e faz efeito assim que houver um."],
@@ -554,9 +561,23 @@ static func collect(code: String = "", images: Variant = null) -> Dictionary:
 		var pic := Achievements.picture({"pic": [prop["pic"]]}, true)
 		pickups.append({"id": prop["pic"], "name": prop[code][0], "text": prop[code][1],
 			"img": _image(pictures, "prop_%s.png" % prop["pic"], pic[0], pic[1])})
+	# Praktikanten (seit 09.12.2026, Wunsch von chrizz): einer je Ort; im Spiel bis zum Fund nur Schloss, „???“, Fundort
+	# und Hinweis (EncyclopediaPanel), auf der Infoseite immer ganz
+	var interns: Array = []
+	for intern in Interns.LIST:
+		var strip := Interns.texture(intern["id"])
+		var map: Dictionary = Maps.get_map(intern["map"])
+		var entry := {"id": intern["id"], "name": intern["name"], "title": Lang.t(intern["title"]),
+			"aura": Lang.t(intern["aura_name"]), "text": Lang.t(intern["text"]), "map": intern["map"],
+			"place": Maps.place(map), "hint": Lang.t("Wartet weit draußen, das Gerücht zu Beginn der Runde verrät die Richtung."),
+			"lock": _icon(pictures, "schloss")}
+		if strip != null:
+			entry["img"] = _image(pictures, "praktikant_%s.png" % intern["id"], strip,
+				Rect2(0, 0, strip.get_width() / 6.0, strip.get_height()))
+		interns.append(entry)
 	Lang.use(language_before)
 	return {"heroes": heroes, "weapons": weapons, "evolutions": evolutions, "fusions": fusions, "passives": passives,
-		"sets": sets, "enemies": enemies, "bosses": bosses, "maps": maps, "pickups": pickups}
+		"sets": sets, "enemies": enemies, "bosses": bosses, "maps": maps, "pickups": pickups, "interns": interns}
 
 
 ## Der Endboss eines Models (Art in EnemyTypes, Eintrag unter den Bossen; solange er gebaut wird, der Probelauf).

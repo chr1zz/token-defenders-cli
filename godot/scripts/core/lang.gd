@@ -299,10 +299,20 @@ const EN := {
 	"Figur": "Hero",
 	"Bis": "Lasted",
 	"Erledigt": "Defeated",
-	"Die Bestenliste gibt es nur im Browser.": "The leaderboard only works in the browser.",
+	"Die Bestenliste gibt es nur im Browser und unter Steam.": "The leaderboard only works in the browser and on Steam.",
 	"Bestenliste nicht erreichbar.": "Leaderboard unreachable.",
 	"Bestenliste: %s": "Leaderboard: %s",
+	"Liste nicht lesbar": "List unreadable",
+	"Kein Platz für die Liste": "No room for the list",
+	"Liste gerade belegt": "List busy right now",
+	"Angaben unplausibel": "Implausible data",
+	"Liste nicht gespeichert": "List not saved",
+	"Unbekannte Karte": "Unknown map",
+	"Unbekannter Tagesauftrag": "Unknown daily task",
+	"Zu viele Einträge, später noch einmal": "Too many entries, try again later",
+	"Überstunden unplausibel": "Implausible overtime",
 	"Wird eingetragen …": "Submitting…",
+	"Wird später eingetragen.": "Will be submitted later.",
 	"Platz %d von %d in der Bestenliste (%s)": "Rank %d of %d on the leaderboard (%s)",
 	"Eintragen": "Submit",
 	"Spitzname für die Bestenliste": "Nickname for the leaderboard",
@@ -333,7 +343,7 @@ const EN := {
 	"Entwicklung!": "Evolution!",
 	" · entwickelt %s": " · evolves %s",
 	"Pizza": "Pizza",
-	"+30 Gesundheit": "+30 health",
+	"+30 Leben": "+30 health",
 	"Aktenkoffer!": "Briefcase!",
 	# Koffer-Jackpot (Game.drop_chest, ChestShow)
 	"Jackpot!": "Jackpot!",
@@ -359,7 +369,6 @@ const EN := {
 	"Stärkste Phase": "Hottest streak",
 	"erledigt": "defeated",
 	"%s bis %s Uhr": "%s to %s",
-	"Tippen zum Weitermachen": "Tap to continue",
 	"Rückblick: an": "Recap: on",
 	"Rückblick: aus": "Recap: off",
 	# Kartenbaum (Maps.TREE, Maps.PLANNED)
@@ -888,13 +897,13 @@ const EN := {
 	"Mehrarbeit": "Extra Mile",
 	"+4 % Schaden für diese Runde": "+4% damage for this run",
 	"Teamevent": "Team Building",
-	"+10 % max. Gesundheit für diese Runde": "+10% max health for this run",
+	"+10 % max. Leben für diese Runde": "+10% max health for this run",
 	"Spesenabrechnung": "Expense Report",
 	"+%d Token-Cache": "+%d Token Cache",
 	"Kraftraining": "Weight Training",
 	"+5 % Schaden je Stufe": "+5% damage per level",
 	"Betriebssport": "Company Sports",
-	"+10 % max. Gesundheit je Stufe": "+10% max health per level",
+	"+10 % max. Leben je Stufe": "+10% max health per level",
 	"Mittagsschlaf": "Power Nap",
 	"+0,2 Erholung je Sekunde und Stufe": "+0.2 recovery per second and level",
 	"Arbeitsschutz": "Health & Safety",
@@ -992,7 +1001,7 @@ const EN := {
 	"Turbo läuft: %s-mal so schnell bis zum Ende der Runde.": "Turbo is on: %s× as fast until the run ends.",
 	"Turbo: die Runde ab jetzt %s-mal so schnell (fragt vorher, %s).": "Turbo: play the rest of this run %s× as fast (asks first, %s).",
 	"entwickelt": "evolved",
-	"Gesundheit": "Health",
+	"Leben": "Health",
 	"Erholung": "Recovery",
 	"Schaden": "Damage",
 	"Rüstung": "Armor",
@@ -1080,11 +1089,13 @@ const EN := {
 	"Längste Überstunden hier: %s": "Longest overtime here: %s",
 	"Überstunden zum halben Satz:\n%s": "Overtime at half rate:\n%s",
 	"höchstens die Hälfte des Arbeitstags": "at most half of the workday's",
+	"höchstens %s je Runde": "at most %s per run",
 	"Warte auf die anderen …": "Waiting for the others …",
 	"Keine Überstunden: Nicht alle wollten bleiben.": "No overtime: not everyone wanted to stay.",
 	"Überstunden: %d von %d wollen bleiben …": "Overtime: %d of %d want to stay …",
 	"Platz %d von %d bei den Überstunden (%s)": "Rank %d of %d for overtime (%s)",
 	"Platz %d von %d im Tagesauftrag": "Rank %d of %d in the daily task",
+	"Kein neuer Platz in der Liste (%d Einträge)": "No new rank on the list (%d entries)",
 	"Liste: Feierabend": "List: quitting time",
 	"Liste: Überstunden": "List: overtime",
 	"Liste: Tagesauftrag %s": "List: daily task %s",
@@ -1131,6 +1142,7 @@ const EN := {
 	"−%s s Abklingzeit": "−%s s cooldown",
 	"+%d %% Tempo": "+%d%% speed",
 	"+%s s Dauer": "+%s s duration",
+	"+%d %% Wirkdauer": "+%d%% duration",
 	"%s s schnellerer Takt": "%s s faster pulse",
 	# Waffen
 	"LAN-Kabel": "LAN Cable",
@@ -1180,9 +1192,9 @@ const EN := {
 	"Noise-Cancelling": "Noise Cancelling",
 	"+1 Rüstung": "+1 armor",
 	"Ergo-Stuhl": "Ergo Chair",
-	"+20 % max. Gesundheit": "+20% max health",
+	"+20 % max. Leben": "+20% max health",
 	"Kaffeemaschine": "Coffee Machine",
-	"+0,2 Gesundheit je Sekunde": "+0.2 health per second",
+	"+0,2 Leben je Sekunde": "+0.2 health per second",
 	"WLAN-Repeater": "Wi-Fi Repeater",
 	"+25 % Sammelradius": "+25% pickup radius",
 	"Quietscheente": "Rubber Duck",
@@ -1806,7 +1818,7 @@ const EN := {
 	"Heatmap": "Heatmap",
 	"5 × 5 Felder, alle rot: Je mehr in einem Feld stehen, desto heißer glüht es und desto härter trifft es.": "5 × 5 squares, all red: the more in a square, the hotter it glows and the harder it hits.",
 	"Mit John die Risikomatrix auf Stufe 8 bringen.": "Get the Risk Matrix to level 8 as John.",
-	"+0,3 Gesundheit je Sekunde": "+0.3 health per second",
+	"+0,3 Leben je Sekunde": "+0.3 health per second",
 	"Das ist ein rotes Feld.": "That's a red square.",
 	"Risiko akzeptiert.": "Risk accepted.",
 	"Eintrittswahrscheinlichkeit: hoch.": "Likelihood: high.",
@@ -1979,7 +1991,7 @@ const EN := {
 	"sanft": "gentle",
 	"Grafikfehler im Metaverse: voll, sanft oder aus. Die Regeln bleiben gleich, Ansagen auch.": "Graphics glitches in the Metaverse: full, gentle or off. The rules stay the same, and so do the warnings.",
 	"Realitätscheck": "Reality Check",
-	"Im Metaverse auf hoch den Avatar-CEO erledigen.": "Take out the Avatar CEO in the Metaverse on high.",
+	"Im Metaverse auf hoch den Avatar-CEO erledigen.": "Take out the Avatar CEO in the Metaverse on high effort.",
 	# Firmen und Charakterbildschirm (0.28)
 	"Firmen": "Companies",
 	"Jede Firma ist ein eigener Spielstand mit Figuren, Orten, Upskilling, Bestleistungen und Erfolgen. Steam-Erfolge und Einstellungen gelten für alle.": "Each company is its own save with heroes, workplaces, upskilling, records and achievements. Steam achievements and settings apply to all of them.",
@@ -2070,8 +2082,8 @@ const EN := {
 	"Nordwesten": "northwest",
 	"Norden": "north",
 	"Nordosten": "northeast",
-	"Gerücht: Weit draußen im %s wartet ein Praktikant.": "Rumour: an intern is waiting far out in the %s.",
-	"Gerücht: Etliche Portale weiter im %s wartet ein Praktikant.": "Rumour: an intern is waiting quite a few portals to the %s.",
+	"Gerücht: Weit draußen im %s wartet ein Praktikant.": "Rumor: an intern is waiting far out in the %s.",
+	"Gerücht: Etliche Portale weiter im %s wartet ein Praktikant.": "Rumor: an intern is waiting quite a few portals to the %s.",
 	"Ein Praktikant ist nicht mehr weit!": "An intern is not far now!",
 	# Kreis um den Praktikanten (29.11.2026)
 	"Bleib %d Sekunden im Kreis!": "Stay in the circle for %d seconds!",
@@ -2088,6 +2100,10 @@ const EN := {
 	"Keiner": "None",
 	"Noch nicht gefunden": "Not found yet",
 	"Fundort: %s": "Waiting in: %s",
+	# Enzyklopädie, Abschnitt Praktikanten (09.12.2026)
+	"Praktikanten": "Interns",
+	"Wartet weit draußen, das Gerücht zu Beginn der Runde verrät die Richtung.": "Waiting far out; the rumor at the start of a run tells you the direction.",
+	"Gefunden: im Charakterbildschirm als Kollege wählbar.": "Found: pick them as your colleague on the character screen.",
 	"Karte": "Map",
 	", %s aus und an": ", %s off and on",
 	"Im Spiel: %s nächstes Stück, %s voriges.": "In game: %s next track, %s previous.",
@@ -2102,9 +2118,27 @@ const EN := {
 	"Der Stuhl gehört dem Chef. Noch.": "The chair belongs to the boss. For now.",
 	"Wer bremst, verliert!": "Whoever brakes, loses!",
 	# Merge-Request: der Fusions-Fund weit draußen (30.11.2026)
-	"Gerücht: Weit draußen im %s hängt ein offener Merge-Request.": "Rumour: an open merge request is hanging far out in the %s.",
-	"Gerücht: Etliche Portale weiter im %s hängt ein offener Merge-Request.": "Rumour: an open merge request is hanging quite a few portals to the %s.",
+	"Gerücht: Weit draußen im %s hängt ein offener Merge-Request.": "Rumor: an open merge request is hanging far out in the %s.",
+	"Gerücht: Etliche Portale weiter im %s hängt ein offener Merge-Request.": "Rumor: an open merge request is hanging quite a few portals to the %s.",
 	"Ein Merge-Request ist nicht mehr weit!": "A merge request is not far now!",
+	"Gerücht: Etliche Portale weiter im %s führt eine Tür nach Rack 42.": "Rumor: quite a few portals to the %s, a door leads to Rack 42.",
+	"Gerücht: Im %s führt eine Tür nach Rack 42.": "Rumor: somewhere in the %s, a door leads to Rack 42.",
+	"Rack 42 ist nicht mehr weit!": "Rack 42 is not far now!",
+	"Server abgeschaltet.": "Server shut down.",
+	"Rack 42 ist zu.": "Rack 42 is closed.",
+	"Erst den Boss erledigen!": "Take out the boss first!",
+	"Alle auf die Tür!": "Everyone onto the door!",
+	"Rack 42: Haltet den Server 75 Sekunden!": "Rack 42: Hold the server for 75 seconds!",
+	"Zurück in Rack 42!": "Back in Rack 42!",
+	"Der Server ist jetzt ungeschützt!": "The server is unprotected now!",
+	"Server gesichert! Rechenzeit: Alle Waffen feuern schneller bis Feierabend.": "Server secured! Compute time: all weapons fire faster until quitting time.",
+	"Server fast unversehrt! Zwei Koffer und Rechenzeit: Alle Waffen feuern schneller bis Feierabend.": "Server almost untouched! Two briefcases and compute time: all weapons fire faster until quitting time.",
+	"Zurück an die Arbeit in %d s": "Back to work in %d s",
+	"Hier summt etwas …": "Something is humming here …",
+	"Saboteur": "Saboteur",
+	"Ich zieh mal den Stecker.": "Let me just pull the plug.",
+	"On-Prem ist eine Kostenstelle!": "On-prem is a cost center!",
+	"Ab in die Cloud damit!": "Off to the cloud with it!",
 	"Merge-Request eingesammelt: Wirkt, sobald du ein Paar hast.": "Merge request collected: it kicks in as soon as you have a pair.",
 	"%s: Merge-Request eingesammelt. Wirkt, sobald ein Paar da ist.": "%s: merge request collected. It kicks in as soon as a pair is there.",
 	"Merge-Request genehmigt. Verschmolzen:": "Merge request approved. Fused:",
@@ -2235,7 +2269,7 @@ const EN := {
 	"Feierabend in %s.": "Clock out at %s.",
 	# Ilse und das Daily Stand-up
 	"Timeboxing: −10 % Abklingzeit": "Timeboxing: −10% cooldown",
-	"Achtsam: +0,2 Gesundheit je Sekunde": "Mindful: +0.2 health per second",
+	"Achtsam: +0,2 Leben je Sekunde": "Mindful: +0.2 health per second",
 	"Daily Stand-up": "Daily Stand-up",
 	"Ruft die dichteste Gruppe in einen Kreis: Der Sog zieht sie zusammen, nach drei Sekunden knallt es.": "Calls the densest group into a circle: the pull draws them together, and after three seconds it goes bang.",
 	"Retro": "Retro",
@@ -2290,6 +2324,89 @@ const EN := {
 	"Chat, habt ihr das gesehen?": "Chat, did you see that?",
 	"Das wird ein Clip!": "That's going in the clips!",
 	"Glocke nicht vergessen!": "Don't forget the bell!",
+	"Spielstand teils nicht lesbar: wird nicht vollständig gespeichert. Bitte das Spiel neu starten.": "Part of the save data can't be read: this session won't be fully saved. Please restart the game.",
+	# Yusuf, Jannik und Malte (Stechuhr, Abwerben, Toner-Spur)
+	"Pünktlich: +15 % Wirkdauer": "Punctual: +15% duration",
+	"Netzwerker: +10 % Tokens": "Networker: +10% tokens",
+	"Großformat: +15 % Fläche": "Large format: +15% area",
+	"Stechuhr": "Time Clock",
+	"Stempelt einen Kegel nach vorn: Wer drinsteht, friert kurz ein. Bosse nur ganz kurz.": "Stamps a cone in front of you: anyone inside freezes for a moment. Bosses only very briefly.",
+	"Kernarbeitszeit": "Core Hours",
+	"Weiter und öfter, und Eingefrorene nehmen doppelten Schaden aus jeder Quelle.": "Wider and more often, and frozen enemies take double damage from every source.",
+	"Abwerben": "Poaching",
+	"Wirft Visitenkarten: Wen eine trifft, der kämpft 8 Sekunden für dich. Nie Elite oder Bosse.": "Throws business cards: whoever gets hit fights for you for 8 seconds. Never elites or bosses.",
+	"Übernahme": "Takeover",
+	"Mehr Karten, mehr Abgeworbene, und sie bleiben bis zu ihrem Ende.": "More cards, more recruits, and they stay until the very end.",
+	"Toner-Spur": "Toner Trail",
+	"Hinter dir bleibt eine Spur aus heißem Toner liegen, die jeden brennt, der darauf tritt.": "You leave a trail of hot toner behind you that burns anyone who steps on it.",
+	"Endlosdruck": "Continuous Feed",
+	"Längere, breitere Spur auf Endlospapier, und wer darauf steht, wird langsamer.": "A longer, wider trail on continuous paper, and anyone standing on it slows down.",
+	"Mit Yusuf die Stechuhr auf Stufe 8 bringen.": "Get the Time Clock to level 8 as Yusuf.",
+	"Mit Jannik Abwerben auf Stufe 8 bringen.": "Get Poaching to level 8 as Jannik.",
+	"Mit Malte die Toner-Spur auf Stufe 8 bringen.": "Get the Toner Trail to level 8 as Malte.",
+	"+%d gleichzeitig abgeworben": "+%d recruits at once",
+	"Zeit ist Geld.": "Time is money.",
+	"Kernarbeitszeit: Alle bleiben!": "Core hours: nobody leaves!",
+	"Das geht aufs Zeitkonto.": "That goes on the time account.",
+	"Bitte erst ausstempeln.": "Please clock out first.",
+	"Auf welche Kostenstelle?": "Which cost center?",
+	"Das ist nicht budgetiert.": "That's not in the budget.",
+	"Ich hätte da ein Angebot für Sie.": "I might have an offer for you.",
+	"Willkommen im Team!": "Welcome to the team!",
+	"Wie zufrieden sind Sie gerade?": "How happy are you in your current role?",
+	"Bei uns gibt es Obstkorb und Kicker.": "We've got a fruit basket and foosball.",
+	"Darf ich kurz stören?": "Got a minute?",
+	"Ihr Profil hat mich sofort angesprochen.": "Your profile caught my eye right away.",
+	"Ich bin dabei!": "I'm in!",
+	"Doch nicht.": "Never mind.",
+	"Toner ist nachgefüllt.": "Toner's refilled.",
+	"Ich drucke das mal eben aus.": "Let me just print that out.",
+	"Papierstau in Fach 2.": "Paper jam in tray 2.",
+	"Wer hat schon wieder in Farbe gedruckt?": "Who printed in color again?",
+	"Bitte nicht anfassen, noch heiß.": "Don't touch, still hot.",
+	"Der Drucker mag dich nicht.": "The printer doesn't like you.",
+	# Okan (Sprinkleranlage)
+	"Blaumann: +1 Rüstung": "Overalls: +1 armor",
+	"Sprinkleranlage": "Sprinkler System",
+	"Öffnet Sprinkler über den dichtesten Gruppen: Wer im Regen steht, nimmt Schaden und wird langsamer.": "Opens sprinklers above the densest groups: anyone standing in the rain takes damage and slows down.",
+	"Löschübung": "Fire Drill",
+	"Ganze Räume auf einmal: Neun Sprinkler im Block regnen zugleich.": "Whole rooms at once: a block of nine sprinklers rains together.",
+	"Mit Okan die Sprinkleranlage auf Stufe 8 bringen.": "Get the Sprinkler System to level 8 as Okan.",
+	"Ich schau mir das mal an.": "Let me take a look at that.",
+	"Achtung, Löschübung!": "Attention, fire drill!",
+	"Das ist nur Kondenswasser.": "That's just condensation.",
+	"Wer hat am Thermostat gedreht?": "Who touched the thermostat?",
+	"Steht so nicht im Wartungsplan.": "That's not in the maintenance plan.",
+	"Bitte nicht an die Rohre fassen.": "Please don't touch the pipes.",
+	# Greta (Feueralarm)
+	"Ersthelferin: +0,25 Gesundheit je Sekunde": "First Aider: +0.25 health per second",
+	"Warnweste: +1 Rüstung": "Hi-Vis Vest: +1 armor",
+	"Feueralarm": "Fire Alarm",
+	"Selten, aber über den ganzen Bildschirm: Ein Alarmring trifft alle, gewöhnliche Finance Bros fliehen. Bosse nehmen wenig.": "Rare, but across the whole screen: an alarm ring hits everyone, regular Finance Bros run away. Bosses take little.",
+	"Evakuierung": "Evacuation",
+	"Öfter und härter, und wo der Alarm losging, heilt ein Sammelplatz das Team.": "More often and harder, and where the alarm went off, an assembly point heals the team.",
+	"Mit Greta den Feueralarm auf Stufe 8 bringen.": "Get the Fire Alarm to level 8 as Greta.",
+	"Feueralarm!": "Fire alarm!",
+	"Das ist nur eine Übung.": "This is only a drill.",
+	"Alle raus, zum Sammelplatz!": "Everyone out, to the assembly point!",
+	"Bitte Ruhe bewahren.": "Please stay calm.",
+	"Aufzüge nicht benutzen!": "Do not use the elevators!",
+	"Der Notausgang ist kein Lager.": "The fire exit is not a storage room.",
+	"Wer fehlt noch?": "Who's still missing?",
+	# Mia (Stressball)
+	"Reichweite: +25 % Sammelradius": "Reach: +25% pickup radius",
+	"Stressball": "Stress Ball",
+	"Prallt von den Rändern des Bilds ab und fliegt lange, mitten durch alle hindurch.": "Bounces off the edges of the screen and flies for a long time, straight through everyone.",
+	"Viral": "Viral",
+	"Teilt sich bei jedem Abprall, bis das Bild voller Bälle ist.": "Splits at every bounce until the screen is full of balls.",
+	"Mit Mia den Stressball auf Stufe 8 bringen.": "Get the Stress Ball to level 8 as Mia.",
+	"Moment, das muss ich posten.": "Hold on, I have to post this.",
+	"Link in der Bio.": "Link in bio.",
+	"Bitte liken und teilen.": "Please like and share.",
+	"Das ist jetzt Content.": "This is content now.",
+	"Kurz eine Story machen.": "Just a quick story.",
+	"Presse-Version: alles freigeschaltet, keine Bestenliste und Erfolge": "Press build: everything unlocked, no leaderboards or achievements",
+	"Presse-Version: keine Bestenliste.": "Press build: no leaderboard.",
 }
 
 
@@ -2339,6 +2456,40 @@ static func point_numbers() -> bool:
 ## von 12, Zeilenumbruch ohne Leerzeichen.
 static func cjk() -> bool:
 	return current == "zh" or current == "ja"
+
+
+## Haken für „erledigt“ (Vibes, Beschaffung): Fusion Pixel hat kein ✓, also Japanisch ○ (wie in Formularen), Chinesisch ●.
+## Der Hinweis „✓ Runde damit beendet …“ nimmt in der Übersetzung dasselbe Zeichen.
+static func check_mark() -> String:
+	if current == "ja":
+		return "○"
+	if current == "zh":
+		return "●"
+	return "✓"
+
+
+## Trenner in Aufzählungen im Fließtext („Schaden +10, Fläche +50 %“, Listen von Erfolgen, Namen, Modifiern): Chinesisch
+## und Japanisch nehmen das Aufzählungskomma „、“, sonst „, “.
+static func list_separator() -> String:
+	return "、" if cjk() else ", "
+
+
+## Zwischen Einträgen, die selbst Doppelpunkt, Komma oder 、 enthalten (Vorteile der Karten, „Marktindex: Bullenmarkt
+## macht Gegner schneller, Bärenmarkt zäher“): „ · “, jeder Eintrag beginnt groß. Bei Chinesisch das Semikolon voller
+## Breite (steht in der Zeichensetzung über 、), bei Japanisch der Schrägstrich voller Breite; beide so breit wie 、
+## (12 Pixel, „ · “ hätte dort 24 bzw. 16 und kostete in 640 × 360 Zeilen; Review zu #72).
+static func item_separator() -> String:
+	if current == "zh":
+		return "；"
+	if current == "ja":
+		return "／"
+	return " · "
+
+
+## Zwischen Name und Text (Erfolge, Fähigkeiten, Waffen im Upskilling, Sets in der Pause): bei cjk() der Doppelpunkt
+## voller Breite wie in den übersetzten Texten, sonst „: “.
+static func name_separator() -> String:
+	return "：" if cjk() else ": "
 
 
 ## Name einer Sprache in ihr selbst, für die Auswahl.

@@ -11,7 +11,10 @@ class_name KoopSnapshot
 ## gezeigt wird, der Kreis, die Zeit darin, wer darin steht, wer schon mitläuft), danach der Merge-Request draußen (seit
 ## REVISION 18: ob er noch liegt, ob das „?“ gezeigt wird, wer einen gemerkt hat), dann die Saugroboter je Figur mit der
 ## Waffe (seit REVISION 25: Lage und Richtung), zuletzt der Hype-Train je Figur mit der Waffe (ebenfalls REVISION 25:
-## Waggons, Hype, Raid). apply() füllt damit das Abbild im Browser.
+## Waggons, Hype, Raid). Seit REVISION 26 (Zweig figuren-yjm) stehen im Zusatzbyte der Gegner auch eingefroren (Stechuhr,
+## Yusuf) und abgeworben (Abwerben, Jannik), seit REVISION 27 die belegten Plätze je Jannik und seit REVISION 28
+## (Zweig figuren-ogm) ganz am Ende der Feueralarm je Figur mit der Waffe (Greta: Vorwarnung, Ursprung, Ringe,
+## Sammelplätze). apply() füllt damit das Abbild im Browser.
 
 const TYPE := 1
 ## Umkreis um die Mitte, in dem Gegner und Tokens mitgehen; reicht auch für breite Bildschirme
@@ -112,6 +115,18 @@ static func encode(game: Game, acks: PackedInt32Array, tick: int) -> PackedByteA
 			extra |= 2
 		if e.kind[i] == EnemyTypes.AGENT:
 			extra |= e.style[i] << 2
+		else:
+			# Schwarm und Kreis (beim Spawn gesetzt, nicht aus der Sorte; REVISION 29): Gäste werfen Visitenkarten dann zu
+			# denselben Zielen wie der Server (Enemies.can_turn, Review PR #68)
+			if f & EnemyTypes.F_SWARM:
+				extra |= 4
+			if f & EnemyTypes.F_RING:
+				extra |= 8
+		# Stechuhr und Abwerben (REVISION 26): eingefroren, abgeworben
+		if e.frozen[i] > game.time:
+			extra |= 64
+		if e.turned[i] > game.time:
+			extra |= 128
 		b.put_u16(i)
 		b.put_16(roundi(ox))
 		b.put_16(roundi(oy))
@@ -280,8 +295,11 @@ static func encode(game: Game, acks: PackedInt32Array, tick: int) -> PackedByteA
 			b.put_data(matrix.coming)
 	_encode_intern(b, game)
 	_encode_merge(b, game)
+	_encode_rack(b, game)
 	_encode_robots(b, game, center)
 	_encode_trains(b, game, center)
+	_encode_recruiters(b, game)
+	_encode_alarms(b, game, center)
 	return b.data_array
 
 
@@ -362,6 +380,97 @@ static func _decode_trains(b: StreamPeerBuffer, game: Game, center: Vector2) -> 
 				train.take(wagons, hype, raid_t, at, dir)
 
 
+## Abwerben (Jannik, seit REVISION 27): je Figur mit der Waffe ihre Nummer und wie viele Plätze ihrer Grenze belegt sind.
+## Damit wählt das Abbild Kartenziele wie der Server (bei voller Grenze den nächsten, sonst lieber einen, der wechseln kann;
+## Review PR #63); die Abgeworbenen selbst kommen mit den Gegnern (Bit 128 im Zusatzbyte).
+static func _encode_recruiters(b: StreamPeerBuffer, game: Game) -> void:
+	var cards: Array = []
+	for figure in game.players:
+		var weapon := figure.inventory.weapon("abwerben") as Abwerben if figure.inventory != null else null
+		if weapon != null:
+			cards.append(weapon)
+	b.put_u8(cards.size())
+	for weapon: Abwerben in cards:
+		b.put_u8(weapon.holder.index)
+		b.put_u8(weapon.allies)
+
+
+static func _decode_recruiters(b: StreamPeerBuffer, game: Game) -> void:
+	for n in b.get_u8():
+		var index := b.get_u8()
+		var held := b.get_u8()
+		if index < game.players.size() and game.players[index].inventory != null:
+			var weapon := game.players[index].inventory.weapon("abwerben") as Abwerben
+			if weapon != null:
+				weapon.held = held
+
+
+## Feueralarm (Greta, seit REVISION 28): je Figur mit der Waffe ihre Nummer, die Zahl der Alarme (u16, läuft über), die
+## Vorwarnung (Hundertstel Sekunden, 0: keine), der Ursprung (ganze Pixel relativ zur Mitte), die Ringe (Radius in ganzen
+## Pixeln, negativ: wartet noch) und, wenn welche laufen, die Reichweite, dann die Sammelplätze (Lage, Restzeit in
+## Hundertstel Sekunden). Der Gast löst nie selbst aus: Zeitpunkt, Ort und Reichweite sind die des Servers, der allein
+## trifft, scheucht und heilt.
+static func _encode_alarms(b: StreamPeerBuffer, game: Game, center: Vector2) -> void:
+	var alarms: Array = []
+	for figure in game.players:
+		var alarm := figure.inventory.weapon("feueralarm") as Feueralarm if figure.inventory != null else null
+		if alarm != null:
+			alarms.append(alarm)
+	b.put_u8(alarms.size())
+	for alarm: Feueralarm in alarms:
+		b.put_u8(alarm.holder.index)
+		b.put_u16(alarm.alarms & 0xFFFF)
+		b.put_u16(clampi(ceili(alarm.warn_left * 100.0), 0, 65535))
+		b.put_16(clampi(roundi(alarm.origin.x - center.x), -32768, 32767))
+		b.put_16(clampi(roundi(alarm.origin.y - center.y), -32768, 32767))
+		# Rack 42 liegt rund 50.000 Pixel abseits: Was auf der anderen Seite der Tür liegt (Ringe um einen Ursprung, Sammelplätze),
+		# passt nicht in 16 Bit und ist von hier aus nicht zu sehen; es bleibt weg, statt verschoben am Rand der Reichweite zu
+		# landen (Codex volle Runde 16.12.2026). Aufbau wie vorher, nur weniger Einträge.
+		var rings := alarm.rings if _fits(alarm.origin - center) else 0
+		b.put_u8(rings)
+		for k in rings:
+			b.put_16(clampi(roundi(alarm.ring_r[k]), -32768, 32767))
+		if rings > 0:
+			b.put_u16(clampi(ceili(alarm.reach), 0, 65535))
+		var near := PackedInt32Array()
+		for k in alarm.rallies:
+			if _fits(Vector2(alarm.rally_x[k], alarm.rally_y[k]) - center):
+				near.append(k)
+		b.put_u8(near.size())
+		for k in near:
+			b.put_16(roundi(alarm.rally_x[k] - center.x))
+			b.put_16(roundi(alarm.rally_y[k] - center.y))
+			b.put_u16(clampi(roundi(alarm.rally_left[k] * 100.0), 0, 65535))
+
+
+## Passt ein Abstand zur Mitte des Spielstands in zwei vorzeichenbehaftete 16-Bit-Zahlen?
+static func _fits(off: Vector2) -> bool:
+	return absf(off.x) < 32767.0 and absf(off.y) < 32767.0
+
+
+static func _decode_alarms(b: StreamPeerBuffer, game: Game, center: Vector2) -> void:
+	for n in b.get_u8():
+		var index := b.get_u8()
+		var count := b.get_u16()
+		var warn := b.get_u16() / 100.0
+		var at := Vector2(center.x + b.get_16(), center.y + b.get_16())
+		var radii := PackedFloat32Array()
+		for k in b.get_u8():
+			radii.append(b.get_16())
+		var reach := float(b.get_u16()) if not radii.is_empty() else 0.0
+		var xs := PackedFloat32Array()
+		var ys := PackedFloat32Array()
+		var lefts := PackedFloat32Array()
+		for k in b.get_u8():
+			xs.append(center.x + b.get_16())
+			ys.append(center.y + b.get_16())
+			lefts.append(b.get_u16() / 100.0)
+		if index < game.players.size() and game.players[index].inventory != null:
+			var alarm := game.players[index].inventory.weapon("feueralarm") as Feueralarm
+			if alarm != null:
+				alarm.take(count, warn, at, radii, reach, xs, ys, lefts)
+
+
 ## Der Praktikant draußen (InternSpot, InternRing): Bits (1 wartet noch, 2 „?“ gezeigt, 4 Kreis steht), bei stehendem Kreis die
 ## Zeit darin (Hundertstel Sekunden) und wer darin steht (Bit je Figur), dann wer schon mitläuft (Nummern in Interns.LIST). Wo er
 ## sitzt, würfelt das Abbild selbst (gleicher Seed, gleiche Karte, InternSpot.place).
@@ -399,6 +508,40 @@ static func _encode_merge(b: StreamPeerBuffer, game: Game) -> void:
 		if figure.merges > 0:
 			stored |= 1 << figure.index
 	b.put_u8(stored)
+
+
+## Rack 42 (RackSpot, Rack42): Bits (1 Tür steht, 2 „?“ gezeigt, 4 drinnen), Abschnitt, Leben als Anteil, Uhr in
+## Hundertstel, nächster Schacht, Zeit bis zum Schub und auf der Tür (je in Fünfzigstel) und wer Rechenzeit hat (Bit je Figur).
+## Wo die Tür steht, würfelt das Abbild selbst.
+static func _encode_rack(b: StreamPeerBuffer, game: Game) -> void:
+	var rack := game.rack
+	var bits := 0
+	if game.rack_spot != Vector2.INF:
+		bits |= 1
+		if game.rack_revealed:
+			bits |= 2
+	if rack != null and rack.inside:
+		bits |= 4
+	# Hinweis an der Tür (Rack42.HINT_*) in den Bits 3 und 4
+	if rack != null:
+		bits |= rack.hint_now() << 3
+	b.put_u8(bits)
+	b.put_u8(rack.phase if rack != null else Rack42.Phase.DONE)
+	var life := clampf(rack.hp / rack.hp_max, 0.0, 1.0) if rack != null else 0.0
+	b.put_u16(roundi(life * 65535.0))
+	b.put_u16(clampi(roundi((rack.clock if rack != null else 0.0) * 100.0), 0, 65535))
+	b.put_u8(rack.next_shaft if rack != null else 0)
+	b.put_u8(clampi(roundi((rack.burst_left if rack != null else 0.0) * 50.0), 0, 255))
+	b.put_u8(clampi(roundi((rack.hold if rack != null else 0.0) * 50.0), 0, 255))
+	var paced := 0
+	for figure in game.players:
+		if figure.rack_pace:
+			paced |= 1 << figure.index
+	b.put_u8(paced)
+	b.put_u8(clampi(ceili(rack.linger if rack != null else 0.0), 0, 255))
+	# Beginn und Ende der Verteidigung in Spielsekunden (+1, 0 heißt noch nicht), für summary im Abbild
+	b.put_u16(clampi(int(rack.started_at) + 1 if rack != null and rack.started_at >= 0.0 else 0, 0, 65535))
+	b.put_u16(clampi(int(rack.ended_at) + 1 if rack != null and rack.ended_at >= 0.0 else 0, 0, 65535))
 
 
 static func _patch_u16(b: StreamPeerBuffer, at: int, value: int) -> void:
@@ -619,8 +762,35 @@ static func apply(game: Game, data: PackedByteArray, mark: int) -> Dictionary:
 	var stored := b.get_u8()
 	if game.merge_fund != null:
 		game.merge_fund.replicate(merge_bits & 1 != 0, merge_bits & 2 != 0, stored)
+	# Rack 42
+	var rack_bits := b.get_u8()
+	var rack_phase := b.get_u8()
+	var rack_life := b.get_u16() / 65535.0
+	var rack_clock := b.get_u16() / 100.0
+	var rack_shaft := b.get_u8()
+	var rack_burst := b.get_u8() / 50.0
+	var rack_hold := b.get_u8() / 50.0
+	var paced := b.get_u8()
+	var rack_linger := float(b.get_u8())
+	var rack_from := b.get_u16() - 1.0
+	var rack_to := b.get_u16() - 1.0
+	for figure in game.players:
+		figure.rack_pace = paced & (1 << figure.index) != 0
+	if rack_bits & 1 == 0:
+		game.rack_spot = Vector2.INF
+	game.rack_revealed = rack_bits & 2 != 0
+	if game.rack != null:
+		game.rack.replicate(rack_phase, rack_bits & 4 != 0, rack_life, rack_clock, rack_shaft, rack_burst, (rack_bits >> 3) & 3,
+			rack_linger)
+		game.rack.hold = rack_hold
+		game.rack.started_at = rack_from
+		game.rack.ended_at = rack_to
 	# Saugroboter: Lage vom Server
 	_decode_robots(b, game, center)
 	# Hype-Train: Waggons, Hype, Raid vom Server
 	_decode_trains(b, game, center)
+	# Abwerben: belegte Plätze vom Server
+	_decode_recruiters(b, game)
+	# Feueralarm: Vorwarnung, Ringe und Sammelplätze vom Server
+	_decode_alarms(b, game, center)
 	return info

@@ -512,7 +512,8 @@ func _ally_fight(ally: Array, model: Vector2, dt: float) -> void:
 		ally[6] = ALLY_SHOUT * game.rng.randf_range(1.5, 2.5)
 		game.effects.text(at.x - 60.0, at.y - 30.0, Lang.t("Gemeinsam gegen die Kostenstelle!"), Color("#7ff09a"))
 	var guard := game.nearest_player(at).position
-	if target < 0 or not e.is_alive(target) or e.kind[target] == EnemyTypes.FRONTIER \
+	# Abgeworbene (Abwerben) leben weiter, sind aber keine Gegner mehr: hit lehnt sie ab (Review PR #68)
+	if target < 0 or not e.is_alive(target) or e.is_turned(target) or e.kind[target] == EnemyTypes.FRONTIER \
 			or Vector2(e.px[target], e.py[target]).distance_to(guard) > ALLY_SEEK * 1.3:
 		# Jeder nimmt sich einen anderen vor
 		_skip.clear()

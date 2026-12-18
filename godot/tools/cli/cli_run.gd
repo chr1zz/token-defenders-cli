@@ -27,7 +27,13 @@ const TACTICS := {
 	"composure": [0.3, 3.0],
 	"patience": [0.0, 1.0],
 	"stand_safe": [0.0, 3.0],
+	"respect": [0.0, 60.0],
+	"snacks": [0.0, 2.0],
+	"space": [0.0, 30.0],
 }
+## Raster der Taktikwerte: Jeder Wert wird darauf gerundet und übersteht so den Weg durch JSON verlustfrei (Codex-Review
+## 14.12.2026: patience 1e-70 wirkte in der Runde, die Aufzeichnung schrieb 0.0, das Nachspielen lief anders)
+const TACTIC_STEP := 0.001
 ## Was die Stellschrauben bewirken, für das Modell (englisch: Sprachmodelle verstehen es am besten)
 const TACTICS_HELP := {
 	"engage": "distance in px the hero lets the horde approach so weapons hit (lower = closer, riskier)",
@@ -39,8 +45,15 @@ const TACTICS_HELP := {
 	"composure": "at low health: above 1 more careful, below 1 more erratic",
 	"patience": "bonus for standing still when nothing presses (0 = never stands)",
 	"stand_safe": "only stand still if no enemy can arrive sooner than this many seconds",
+	"respect": "extra distance in px the hero keeps from bosses and minibosses",
+	"snacks": "appetite for smashing vending machines and other crates (pizza, magnet, emergency stop inside)",
+	"space": "extra padding in px around every enemy when judging danger (higher = keeps more room, hits less)",
 }
 ## Standard: die Wertung „Singularität auf hoch, so früh wie möglich Feierabend“
+## Karten für neue Läufe (chrizz 17.12.2026: „erstmal nur singularity anbieten als durchlauf, der rest erstmal nicht“);
+## Nachspielen (verify) nimmt jede Karte, Tests schalten mit any_map alle frei
+const OPEN_MAPS := ["singularitaet"]
+static var any_map := false
 const DEFAULTS := {"map": "singularitaet", "hero": "marius", "effort": "hoch", "seed": 1, "training": "voll",
 	"checkin": 60}
 const TRAININGS := ["ohne", "halb", "voll"]
@@ -59,7 +72,7 @@ var pilot: HumanPilot
 
 
 ## Einstellungen prüfen und vervollständigen; Fehlertext oder "".
-func setup(given: Dictionary) -> String:
+func setup(given: Dictionary, every_map := false) -> String:
 	settings = DEFAULTS.duplicate()
 	for key in given:
 		if not settings.has(key):
@@ -72,9 +85,21 @@ func setup(given: Dictionary) -> String:
 	if number != floorf(number) or number < 0.0 or number > MAX_SEED:
 		return "seed must be a whole number from 0 to %d" % MAX_SEED
 	settings["seed"] = int(given_seed)
-	settings["checkin"] = maxi(0, int(settings["checkin"]))
+	# Von der Kommandozeile kommt Text, aus JSON eine Kommazahl: beides nur als ganze Zahl, sonst wäre „abc“ still 0
+	var checkin: Variant = settings["checkin"]
+	if checkin is String and (checkin as String).is_valid_int():
+		checkin = (checkin as String).to_int()
+	if not (checkin is int or checkin is float) or float(checkin) != floorf(float(checkin)) \
+			or absf(float(checkin)) > MAX_SEED:
+		return "checkin must be a whole number of seconds"
+	settings["checkin"] = maxi(0, int(checkin))
+	for key in ["map", "hero", "effort", "training"]:
+		if not settings[key] is String:
+			return "%s must be a text" % key
 	if not Maps.LIST.any(func(map: Dictionary) -> bool: return map["id"] == settings["map"]):
 		return "unknown map: %s" % settings["map"]
+	if not (any_map or every_map) and settings["map"] not in OPEN_MAPS:
+		return "map %s is not open for the CLI yet (open: %s)" % [settings["map"], ", ".join(OPEN_MAPS)]
 	if not Characters.playable().any(func(hero: Dictionary) -> bool: return hero["id"] == settings["hero"]):
 		return "unknown hero: %s" % settings["hero"]
 	if not Efforts.LIST.any(func(effort: Dictionary) -> bool: return effort["id"] == settings["effort"]):
@@ -84,17 +109,52 @@ func setup(given: Dictionary) -> String:
 	return ""
 
 
-## Was das Modell vor der Wahl wissen muss: Karten, Figuren, Efforts, Stellschrauben samt Profi-Werten, Version.
+## Was das Modell vor der Wahl wissen muss: Karten, Figuren mit Werten und Text, alle Waffen, Passive, Sets, Entwicklungen
+## und Fusionen (aus der Enzyklopädie, ohne Geheimes), Efforts, Stellschrauben samt Profi-Werten, Version.
 static func info() -> Dictionary:
 	var maps: Array = []
 	for map in Maps.LIST:
-		maps.append({"id": map["id"], "name": Lang.t(map["name"]), "tier": Maps.tier(map["id"]),
+		if not any_map and map["id"] not in OPEN_MAPS:
+			continue
+		# Ebene ab 1 wie im Spiel (Kartenbaum): Maps.tier ist ein Wörterbuch mit Faktoren und nullbasiertem level
+		# (Codex-Review 17.12.2026: vorher stand das Wörterbuch als tier in den Regeln)
+		maps.append({"id": map["id"], "name": Lang.t(map["name"]), "tier": Maps.tree_level(map["id"]) + 1,
 			"duty": Maps.has_duty(map["id"])})
+	# Figuren, Waffen, Entwicklungen, Fusionen, Passive und Sets ganz wie in der Enzyklopädie (Wunsch von chrizz
+	# 17.12.2026: „die CLI ist ziemlich dumm“, sie kannte nur Name und Startwaffe); ohne Bilder und ohne Geheimes
+	var book := Encyclopedia.collect()
 	var heroes: Array = []
-	for hero in Characters.playable():
-		var weapon: String = hero.get("weapon", "")
-		heroes.append({"id": hero["id"], "name": Lang.t(hero["name"]),
-			"weapon": Lang.t(Items.WEAPONS[weapon]["name"]) if Items.WEAPONS.has(weapon) else ""})
+	for hero in book["heroes"]:
+		heroes.append({"id": hero["id"], "name": Lang.t(hero["name"]), "role": hero["role"], "hp": hero["hp"],
+			"speed": hero["speed"], "weapon": hero["weapon"], "weapon_id": hero["weapon_id"], "perks": hero["perks"],
+			"text": hero["text"]})
+	var weapons: Array = []
+	for weapon in book["weapons"]:
+		if weapon.get("secret", false):
+			continue
+		# Pool wie Inventory.in_pool mit dem Arsenal „alle“ der CLI: späte Waffen nur als Startwaffe ihrer Figur
+		var pool := "any hero"
+		if weapon["id"] in Items.LATE_WEAPONS:
+			var owners: Array = Characters.playable().filter(func(hero: Dictionary) -> bool:
+				return hero.get("weapon", "") == weapon["id"]).map(func(hero: Dictionary) -> String: return hero["id"])
+			pool = "only as start weapon of " + ", ".join(owners)
+		weapons.append({"id": weapon["id"], "name": weapon["name"], "text": weapon["text"], "pool": pool,
+			"partner": weapon["partner"], "partner_id": weapon["partner_id"], "evolution": weapon["evolution"],
+			"fusion": weapon["fusion"]})
+	var passives: Array = []
+	for passive in book["passives"]:
+		if not passive.get("secret", false):
+			# Alle Waffen, die es entwickelt (RAM-Upgrade: Kaffeetasse, Risikomatrix, …); die Enzyklopädie nennt nur die
+			# erste (Codex-Review 17.12.2026), die geheime bleibt draußen
+			var partners: Array = []
+			for weapon in Items.passive_partners_of(passive["id"]):
+				if weapon not in Items.SECRET:
+					partners.append(Lang.t(Items.WEAPONS[weapon]["name"]))
+			passives.append({"id": passive["id"], "name": passive["name"], "text": passive["text"], "max": passive["max"],
+				"partner_of": partners, "set": passive["set"]})
+	var sets: Array = []
+	for entry in book["sets"]:
+		sets.append({"id": entry["id"], "name": entry["name"], "text": entry["text"], "parts": entry["parts"]})
 	var efforts: Array = []
 	for effort in Efforts.LIST:
 		efforts.append(effort["id"])
@@ -104,8 +164,31 @@ static func info() -> Dictionary:
 		tactics[key] = {"min": TACTICS[key][0], "max": TACTICS[key][1], "default": snappedf(probe.traits[key], 0.001),
 			"help": TACTICS_HELP[key]}
 	probe.game.free()
+	# Wer mit wem: die Karten nennen den Partner nur bei einer neuen Passivkarte zu einer vorhandenen Waffe (Test mit
+	# Claude und Codex 17.12.2026, Codex-Review Runde 8); die geheime Waffe bleibt draußen
+	var evolutions: Array = []
+	for entry in book["evolutions"]:
+		if not entry.get("secret", false):
+			evolutions.append({"weapon": entry["from"], "partner": entry["partner"], "evolution": entry["name"],
+				"text": entry["text"]})
+	var fusions: Array = []
+	for entry in book["fusions"]:
+		fusions.append({"from": entry["from"], "fusion": entry["name"], "text": entry["text"]})
 	return {"type": "info", "version": Changelog.current(), "format": FORMAT, "maps": maps, "heroes": heroes,
-		"efforts": efforts, "trainings": TRAININGS, "tactics": tactics, "defaults": DEFAULTS}
+		"efforts": efforts, "trainings": TRAININGS, "tactics": tactics, "defaults": DEFAULTS,
+		"weapons": weapons, "passives": passives, "sets": sets, "evolutions": evolutions, "fusions": fusions,
+		"platform": platform()}
+
+
+## Plattform der Engine wie „windows-arm64“, „macos-arm64“, „linux-x86_64“: Aufzeichnungen spielen nur auf derselben
+## Plattform gleich nach (Fließkomma je CPU und Compiler, docs/token-defenders-cli.md, „Windows“). Steht in jeder
+## Aufzeichnung (verify übergeht sie) und in --info für den Prüfer (tools/cli_laeufe.py).
+static func platform() -> String:
+	var system: String = {"Windows": "windows", "macOS": "macos", "Linux": "linux"}.get(OS.get_name(), "")
+	var machine: String = Engine.get_architecture_name()
+	if system == "" or not machine in ["x86_64", "arm64"]:
+		return ""
+	return "%s-%s" % [system, machine]
 
 
 ## Die Runde spielen bis zum Ende; gibt das Endereignis samt Aufzeichnung zurück.
@@ -131,7 +214,7 @@ func run() -> Dictionary:
 	var result := _result()
 	var end := {"type": "end", "aborted": aborted, "result": result,
 		"replay": {"format": FORMAT, "version": Changelog.current(), "settings": settings.duplicate(),
-			"decisions": decisions.duplicate(true), "result": result}}
+			"decisions": decisions.duplicate(true), "result": result, "platform": platform()}}
 	game.free()
 	game = null
 	return end
@@ -156,7 +239,11 @@ func offer(options: Array[Dictionary], may_reroll: bool) -> Dictionary:
 
 
 ## Fragt das Modell, bis die Antwort gilt (höchstens MAX_TRIES), wendet Taktik an und zeichnet sie auf.
+## Nach einem Abbruch fragt sie nicht mehr: Mehrere Aufstiege im selben Schritt öffnet Game.choose gleich
+## nacheinander, die übrigen nehmen dann still die Standardwahl, bis run() die Runde beendet.
 func ask(event: Dictionary, kind: String) -> Dictionary:
+	if aborted != "":
+		return {}
 	for attempt in MAX_TRIES:
 		var raw: Variant = oracle.call(event)
 		if raw == null:
@@ -193,7 +280,7 @@ func _check(raw: Variant, event: Dictionary, kind: String, clean: Dictionary) ->
 			var value: Variant = reply["tactics"][key]
 			if not (value is float or value is int):
 				return "tactic %s must be a number" % key
-			tactics[key] = clampf(float(value), TACTICS[key][0], TACTICS[key][1])
+			tactics[key] = tactic_value(key, float(value))
 		if not tactics.is_empty():
 			clean["tactics"] = tactics
 	if kind != "levelup":
@@ -218,6 +305,14 @@ func _check(raw: Variant, event: Dictionary, kind: String, clean: Dictionary) ->
 	return ""
 
 
+## Taktikwert, wie Pilot und Aufzeichnung ihn bekommen: begrenzt, auf TACTIC_STEP gerundet und einmal durch JSON
+## gegangen. So hat der Pilot genau den Wert, den das Nachspielen aus der Aufzeichnung liest (JSON.stringify schreibt
+## höchstens 14 Stellen, sehr kleine Werte als 0.0); nochmals angewandt ändert sich nichts.
+static func tactic_value(key: String, value: float) -> float:
+	var bounded := clampf(snappedf(value, TACTIC_STEP), TACTICS[key][0], TACTICS[key][1])
+	return float(JSON.parse_string(JSON.stringify(bounded)))
+
+
 ## Was das Modell je Ereignis sieht: Uhr, Leben, Stufe, Ausrüstung, Taktik.
 func _state(kind: String) -> Dictionary:
 	var me := game.player
@@ -231,7 +326,10 @@ func _state(kind: String) -> Dictionary:
 	var tactics := {}
 	for key in TACTICS:
 		tactics[key] = snappedf(float(pilot.traits[key]), 0.001)
-	return {"type": kind, "t": snappedf(game.time, 0.01), "clock": Fmt.clock(game.time), "level": game.level,
+	# Beim Aufstieg die Stufe dieser Wahl wie Game._offer: Mehrere Aufstiege in einem Schritt zeigten sonst alle schon die
+	# letzte (Codex-Review 17.12.2026)
+	var level := game.level - game.pending_levels + 1 if kind == "levelup" and game.pending_levels > 0 else game.level
+	return {"type": kind, "t": snappedf(game.time, 0.01), "clock": Fmt.clock(game.time), "level": level,
 		"hp": roundi(me.hp), "max_hp": roundi(me.max_hp), "kills": game.kills, "weapons": weapons, "passives": passives,
 		"tactics": tactics}
 
@@ -248,12 +346,60 @@ func _result() -> Dictionary:
 	var trace := [Changelog.current(), settings, decisions, result, snappedf(game.player.position.x, 0.01),
 		snappedf(game.player.position.y, 0.01), roundi(game.player.hp)]
 	result["fingerprint"] = JSON.stringify(trace).sha256_text()
+	# Nach dem Fingerabdruck (alte Aufzeichnungen prüfen weiter): beides folgt aus Einstellungen und Antworten
+	result["lowest"] = snappedf(game.player.lowest, 0.01)  # Hundertstel wie _same (Codex-Review 17.12.2026)
+	result["duty_down"] = snappedf(game.duty_down_at, 0.01) if game.duty and game.duty_down_at >= 0.0 else -1.0
+	result["trail"] = trail_of(game, result)
+	if aborted != "":
+		return result  # Abgebrochen: kein Score, wie der Ergebnistext („Score: none“)
+	var scored := score_of(result, settings)
+	result["score"] = scored["score"]
+	result["score_parts"] = scored["parts"]
 	return result
+
+
+## Score zum Vergleichen (Wunsch chrizz 17.12.2026: „belohnt Schnelligkeit, Effizienz“). Vier Teile, auf den
+## Standardeinstellungen zusammen höchstens 10.000, dann mal Schwierigkeit:
+##   Feierabend 5.000; verloren 4.000 mal der Anteil des Arbeitstags bis 17 Uhr (wer länger durchhält, mehr)
+##   Tempo bis 2.000, nur mit Feierabend: halbiert sich je SPEED_HALF Sekunden nach 17 Uhr (Pflichttermin schnell erledigt)
+##   Effizienz bis 2.000: Erledigte je Spielminute, kpm / (kpm + RATE_HALF) (sättigt, Ausreißer zählen nicht doppelt)
+##   Gesundheit bis 1.000: das knappste Leben der Runde (ohne Beinahe-Tod mehr)
+## Stufe, Tokens und Erledigte gesamt zählen nicht eigens: sie folgen aus Zeit und Erledigten, und lange Bosskämpfe
+## brächten sonst mehr als schnelle. Faktor: Token-Cache des Efforts gegen hoch (wie das Spiel selbst ihn belohnt) und
+## weniger Upskilling. Messung 17.12.2026 (Standard, zufällige Wahl, 4 Läufe): Niederlagen 3.600 bis 4.500, Sieg 21:23
+## Uhr 6.900; ein Sprachmodell mit Feierabend 17:36 Uhr und 1.660 Erledigten je Minute etwa 8.000 bis 8.900.
+const SCORE_WIN := 5000.0
+const SCORE_SURVIVE := 4000.0
+const SCORE_SPEED := 2000.0
+const SPEED_HALF := 225.0
+const SCORE_RATE := 2000.0
+const RATE_HALF := 1000.0
+const SCORE_HEALTH := 1000.0
+const SCORE_TRAINING := {"ohne": 1.3, "halb": 1.15, "voll": 1.0}
+
+
+static func score_of(result: Dictionary, run_settings: Dictionary) -> Dictionary:
+	var seconds := float(result["time"])
+	var won := bool(result["won"])
+	var clock_out := SCORE_WIN if won else SCORE_SURVIVE * clampf(seconds / Game.RUN_LENGTH, 0.0, 1.0)
+	var speed := SCORE_SPEED * pow(0.5, maxf(0.0, seconds - Game.RUN_LENGTH) / SPEED_HALF) if won else 0.0
+	var kpm := float(result["kills"]) * 60.0 / maxf(seconds, 1.0)
+	var efficiency := SCORE_RATE * kpm / (kpm + RATE_HALF)
+	var health := SCORE_HEALTH * clampf(float(result.get("lowest", 0.0)), 0.0, 1.0)
+	var factor := float(Efforts.get_effort(str(run_settings.get("effort", "")))["cache"]) \
+		/ float(Efforts.get_effort("hoch")["cache"]) * float(SCORE_TRAINING.get(run_settings.get("training", ""), 1.0))
+	factor = snappedf(factor, 0.01)
+	var parts := {"clock_out": roundi(clock_out), "speed": roundi(speed), "efficiency": roundi(efficiency),
+		"health": roundi(health), "factor": factor, "kills_per_minute": roundi(kpm)}
+	# Aus den ausgewiesenen Teilen, damit die Gleichung im Ergebnistext aufgeht (Codex-Review 17.12.2026)
+	var total: int = parts["clock_out"] + parts["speed"] + parts["efficiency"] + parts["health"]
+	return {"score": roundi(total * factor), "parts": parts}
 
 
 ## Spielt eine Aufzeichnung nach und vergleicht das Ergebnis: {"type": "verify", "ok": …, "result": …, "reason": …}.
 static func verify(replay: Dictionary) -> Dictionary:
-	if int(replay.get("format", 0)) != FORMAT:
+	var format: Variant = replay.get("format")
+	if not (format is int or format is float) or float(format) != FORMAT:
 		return {"type": "verify", "ok": false, "reason": "format %s, expected %d" % [replay.get("format"), FORMAT]}
 	if str(replay.get("version", "")) != Changelog.current():
 		return {"type": "verify", "ok": false,
@@ -262,7 +408,7 @@ static func verify(replay: Dictionary) -> Dictionary:
 	if broken != "":
 		return {"type": "verify", "ok": false, "reason": broken}
 	var run_ := new()
-	var error := run_.setup(replay["settings"])
+	var error := run_.setup(replay["settings"], true)
 	if error != "":
 		return {"type": "verify", "ok": false, "reason": error}
 	var queue: Array = (replay["decisions"] as Array).duplicate(true)
@@ -303,6 +449,8 @@ static func _broken(replay: Dictionary) -> String:
 	for k in decisions.size():
 		if not decisions[k] is Dictionary:
 			return "decisions[%d] must be an object" % k
+		if not (decisions[k] as Dictionary).get("e", "") is String:
+			return "decisions[%d].e must be a text" % k
 	return ""
 
 
@@ -310,12 +458,51 @@ static func _broken(replay: Dictionary) -> String:
 ## (die Zeit) in Hundertsteln, wie _result sie rundet; aus JSON kommen ganze Zahlen als Kommazahlen zurück.
 static func _differs(claimed: Dictionary, result: Dictionary) -> String:
 	for key in result:
+		# Seit 17.12.2026 dazugekommen und ganz aus dem Nachgespielten berechnet: ältere Aufzeichnungen haben sie nicht
+		if key in DERIVED and not claimed.has(key):
+			continue
 		if not claimed.has(key) or not _same(claimed[key], result[key]):
 			return "result differs: %s" % key
 	return ""
 
 
+const DERIVED := ["lowest", "duty_down", "score", "score_parts", "trail"]
+
+
+## Verlauf je Spielminute für das Diagramm der Lauf-Seite (chrizz 17.12.2026: „kann es hier auch einen chart geben“):
+## [Stufe, wenigstes Leben in Prozent, Erledigte bis dahin], ein Eintrag je angefangene Minute der gewerteten Zeit
+## (result.time; die Feierabendrunde kann länger laufen, als gewertet wird), der letzte immer mit Stufe und Erledigten
+## des Ergebnisses (auch wenn die Runde Sekundenbruchteile nach einer vollen Minute endet; Codex-Review 17.12.2026).
+## Folgt wie lowest ganz aus Einstellungen und Antworten, --verify prüft ihn mit.
+static func trail_of(game: Game, result: Dictionary) -> Array:
+	var count := maxi(1, ceili(float(result["time"]) / 60.0))
+	var rows: Array = game.trail
+	var out := []
+	for k in count - 1:
+		out.append([int(rows[k][0]), int(rows[k][1]), int(game.kill_marks[k])])
+	var low := roundi(game.trail_low * 100.0)
+	if count - 1 < rows.size():
+		low = mini(low, int(rows[count - 1][1]))
+	out.append([int(result["level"]), low, int(result["kills"])])
+	return out
+
+
 static func _same(a: Variant, b: Variant) -> bool:
+	if b is Dictionary:
+		if not a is Dictionary or (a as Dictionary).size() != (b as Dictionary).size():
+			return false
+		for key in b:
+			if not (a as Dictionary).has(key) or not _same(a[key], b[key]):
+				return false
+		return true
+	if b is Array:
+		# Aus JSON kommen Listen mit Kommazahlen zurück; je Eintrag vergleichen wie oben (der Verlauf, trail)
+		if not a is Array or (a as Array).size() != (b as Array).size():
+			return false
+		for k in (b as Array).size():
+			if not _same(a[k], b[k]):
+				return false
+		return true
 	if typeof(b) == TYPE_INT:
 		return (a is int or a is float) and float(a) == floorf(float(a)) and int(a) == b
 	if typeof(b) == TYPE_FLOAT:

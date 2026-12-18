@@ -440,6 +440,13 @@ func vacuum_all(spot: Vector2) -> void:
 			_pull(i, game.nearest_player(at))
 
 
+## Nichts fliegt mehr: Was angezogen war, bleibt liegen (Rack 42: die Figuren sind 70.000 px weit weg, Codex-Review PR #79).
+func release_all() -> void:
+	for i in high:
+		if alive[i] == 1:
+			pulled[i] = 0
+
+
 ## Fliegt noch etwas zu einer Figur?
 func pulling() -> bool:
 	for i in high:

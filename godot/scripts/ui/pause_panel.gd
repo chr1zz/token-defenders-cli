@@ -207,7 +207,7 @@ func open(for_game: Game, turbo_focus: bool = false) -> void:
 		child.queue_free()
 	var p := game.player
 	var rows := [
-		["Gesundheit", "%d/%d" % [ceili(p.hp), roundi(p.max_hp)]], ["Erholung", "%s/s" % Fmt.num(p.recovery, 1)],
+		["Leben", "%d/%d" % [ceili(p.hp), roundi(p.max_hp)]], ["Erholung", "%s/s" % Fmt.num(p.recovery, 1)],
 		["Schaden", _percent(p.might)], ["Rüstung", str(int(p.armor))],
 		["Abklingzeit", _percent(p.cooldown)], ["Fläche", _percent(p.area)],
 		["Lauftempo", _percent(p.move_mult)], ["Wirkdauer", _percent(p.duration)],
@@ -222,7 +222,7 @@ func open(for_game: Game, turbo_focus: bool = false) -> void:
 	for id in Items.SETS:
 		var count := game.inventory.set_count(id)
 		if count == 3:
-			sets.append("%s: %s" % [Lang.t(Items.SETS[id]["name"]), Lang.t(Items.SETS[id]["text"])])
+			sets.append(Lang.t(Items.SETS[id]["name"]) + Lang.name_separator() + Lang.t(Items.SETS[id]["text"]))
 		elif count > 0:
 			sets.append("%s %d/3" % [Lang.t(Items.SETS[id]["name"]), count])
 	sets_label.text = Lang.t("Sets: %s") % " · ".join(sets)

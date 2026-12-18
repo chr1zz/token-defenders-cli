@@ -411,9 +411,10 @@ static func merge_global(data: Dictionary) -> Array:
 ## Stand von Steam (SteamBridge): immer in die globale Ebene, in die Firma nur, wenn sie ihn mitnimmt (die erste Firma,
 ## solange sie die einzige ist; so kam ein Spielstand ohne Steam Cloud schon vor den Firmen zurück), und nur einmal:
 ## Danach steht bei Steam auch, was andere Firmen verdienen. Eine neu gegründete fängt bei null an.
-static func merge_steam(data: Dictionary) -> void:
+static func merge_steam(data: Dictionary, restore: bool = true) -> void:
 	merge_global(data)
-	if Companies.steam_restores():
+	# restore false: Stand von Steam nicht bestätigt gelesen (SteamBridge._sync), die Übernahme bleibt offen
+	if restore and Companies.steam_restores():
 		merge(data)
 		# Erst den übernommenen Stand speichern, dann als übernommen merken (sonst fehlte er nach einem Abbruch für immer)
 		save_cached()
@@ -422,11 +423,16 @@ static func merge_steam(data: Dictionary) -> void:
 	merge_global({"frei": unlocked.keys(), "zahlen": stats})
 
 
-## Ein Erfolg ist für die Firma verdient; ist er fürs Konto neu, auch global und an Steam.
+## Ein Erfolg ist für die Firma verdient; ist er fürs Konto neu, auch global und an Steam. Ist ein anderes Steam-Konto
+## angemeldet als das des Spielstands (SteamBridge.foreign), bekommt es jeden, den die Firma jetzt neu verdient, auch wenn
+## eine andere Firma ihn schon hat (Review PR #71). Vor dem Abgleich mit Steam steht das noch nicht fest: SteamBridge merkt ihn
+## sich und entscheidet beim Abgleich.
 static func _earn(id: String) -> void:
 	unlocked[id] = true
 	if not global_unlocked.has(id):
 		global_unlocked[id] = true
+		SteamBridge.unlock(id)
+	elif SteamBridge.foreign or (SteamBridge.running and not SteamBridge.synced):
 		SteamBridge.unlock(id)
 
 
@@ -651,6 +657,7 @@ static func _add(stat: String, amount: int) -> void:
 	if amount > 0:
 		stats[stat] = int(stats.get(stat, 0)) + amount
 		global_stats[stat] = int(global_stats.get(stat, 0)) + amount
+		SteamBridge.count(stat, amount)
 
 
 ## Erledigte Bosse (BOSSES, die Zwillinge einzeln) aus Game.downed, für die Statistik BOSSES.

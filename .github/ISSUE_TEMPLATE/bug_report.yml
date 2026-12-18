@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in the CLI, the app td, the MCP server or sharing does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw (error messages welcome).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version from `td-cli --info` or the td header, e.g. 0.45.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux, Windows]
+    validations:
+      required: true
+  - type: input
+    id: player
+    attributes:
+      label: Who played?
+      description: You, or which model and how (td, td-play, MCP client, td_cli_llm.py)
+  - type: textarea
+    id: replay
+    attributes:
+      label: Replay
+      description: "If a run went wrong, attach the replay file run-*.json from ~/token-defenders-replays/ (drag it in). Never attach *.share.json or .share-keys.json: they hold the keys to delete your shared runs."

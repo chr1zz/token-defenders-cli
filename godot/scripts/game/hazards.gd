@@ -95,6 +95,11 @@ var shot_life := PackedFloat32Array()
 var shot_power := PackedFloat32Array()
 var shot_high := 0
 var shot_free := PackedInt32Array()
+## Ringe unter den Abgeworbenen (Abwerben): Teilstücke je Ring, Punkte einmal angelegt und je Bild über Indizes neu
+## gefüllt (Länge bleibt, solange gleich viele zu sehen sind), Einheitskreis einmal vorab (Review PR #68)
+const RING_STEPS := 10
+var _rings := PackedVector2Array()
+var _unit_ring := PackedVector2Array()
 ## Zeichnet unter Tokens und Figuren (Bahnen, Meetings, Ringe)
 var ground: Node2D
 
@@ -456,7 +461,7 @@ static func pic(index: int) -> Rect2:
 ## Bildzeichen des Metaverse in hazards.png, hinten angehängt (tools/sprites.py HAZARDS): Ladekreisel in vier Stufen, Ping,
 ## KI-Funkeln, Beine, Konfetti, Blockartefakte (GlitchRule, AvatarCeo)
 const PIC_NAMED := {"kreisel0": 22, "kreisel1": 23, "kreisel2": 24, "kreisel3": 25, "ping": 26, "funke": 27, "beine": 28,
-	"konfetti": 29, "artefakt0": 30, "artefakt1": 31, "artefakt2": 32, "artefakt3": 33, "verbuendet": 38}
+	"konfetti": 29, "artefakt0": 30, "artefakt1": 31, "artefakt2": 32, "artefakt3": 33, "verbuendet": 38, "eingefroren": 39}
 
 
 static func pic_named(pic_name: String) -> Rect2:
@@ -545,10 +550,14 @@ func _update_rings() -> void:
 	var view := game.view_rect().grow(Tactics.BACKING_RADIUS + 4.0)
 	var turn := game.time * RING_TURN
 	var multi := rings.multimesh
+	# Abgeworbene Partner (Abwerben) sichern nicht mehr ab (Tactics.finish), also kein Ring
+	var now := game.time
+	var loyal := e.turn_live > now
+	var turned := e.turned
 	var n := 0
 	for i in e.high:
 		if state[i] == Enemies.ALIVE and style[i] == EnemyTypes.Style.FLANK and not (flags[i] & EnemyTypes.F_RING) \
-				and act[i] != Tactics.CAST and view.has_point(Vector2(px[i], py[i])):
+				and act[i] != Tactics.CAST and view.has_point(Vector2(px[i], py[i])) and not (loyal and turned[i] > now):
 			multi.set_instance_transform_2d(n, Transform2D(turn, Vector2(px[i], py[i] + FLOOR)))
 			n += 1
 	multi.visible_instance_count = n
@@ -650,11 +659,42 @@ func _draw() -> void:
 	var hook := _pic(PIC_HOOK)
 	# Singularität: „?“ über jedem Halluzinierten, Zeichen über jedem Agenten (nur mit der Temperatur)
 	var model := game.temperature != null
+	# Stechuhr (Yusuf): eine kleine Stechuhr rechts über jedem Eingefrorenen, ruhig (kein Wippen), die letzte Viertelsekunde
+	# verblasst sie. Abwerben (Jannik): grüner Ring unter jedem Abgeworbenen und das Abzeichen der Verbündeten darüber wie
+	# beim Frontier-Modell (Frontier.ALLY_RING, „verbuendet“), mit der Übernahme dauerhaft. Beides nur, solange es welche gibt;
+	# die Ringe zusammen in einem draw_multiline
+	var frozen := e.frozen
+	var frosts := e.freeze_live > t
+	var frost := pic_named("eingefroren")
+	var turned := e.turned
+	var allies := e.turn_live > t
+	var badge := pic_named("verbuendet")
+	if _unit_ring.is_empty():
+		_unit_ring.resize(RING_STEPS + 1)
+		for n in RING_STEPS + 1:
+			_unit_ring[n] = Vector2.from_angle(TAU * n / RING_STEPS)
+	var ring_points := 0
 	for i in e.high:
 		if hooks and phished[i] > t and state[i] == Enemies.ALIVE:
 			var top := Vector2(e.px[i] - 6.0, e.py[i] - e.lift[i] - 18.0 * e.sprites[i].scale.y - 9.0 + sin(t * 3.0 + i))
 			draw_texture_rect_region(TEXTURE, Rect2(top - Vector2(8, 8), Vector2(16, 16)), hook,
 				Color(1, 1, 1, clampf((phished[i] - t) * 4.0, 0.0, 1.0)))
+		if frosts and frozen[i] > t and state[i] == Enemies.ALIVE:
+			var top := Vector2(e.px[i] + 7.0, e.py[i] - e.lift[i] - 18.0 * e.sprites[i].scale.y - 8.0)
+			draw_texture_rect_region(TEXTURE, Rect2(top - Vector2(8, 8), Vector2(16, 16)), frost,
+				Color(1, 1, 1, clampf((frozen[i] - t) * 4.0, 0.0, 1.0)))
+		if allies and turned[i] > t and state[i] == Enemies.ALIVE:
+			var feet := Vector2(e.px[i], e.py[i] + e.radius[i] * 0.6)
+			var r := e.radius[i] + 4.0
+			var squash := Vector2(r, r * 0.6)
+			if ring_points + RING_STEPS * 2 > _rings.size():
+				_rings.resize(ring_points + RING_STEPS * 2)
+			for n in RING_STEPS:
+				_rings[ring_points] = feet + _unit_ring[n] * squash
+				_rings[ring_points + 1] = feet + _unit_ring[n + 1] * squash
+				ring_points += 2
+			var head := Vector2(e.px[i], e.py[i] - e.lift[i] - 18.0 * e.sprites[i].scale.y - 12.0)
+			draw_texture_rect_region(TEXTURE, Rect2(head - Vector2(8, 8), Vector2(16, 16)), badge)
 		var a := act[i]
 		var idle := a == Tactics.CHASE or a == Tactics.DASH or a == Tactics.RECOVER
 		if model and state[i] == Enemies.ALIVE:
@@ -674,3 +714,7 @@ func _draw() -> void:
 		elif style[i] == EnemyTypes.Style.KEEP:
 			pic = PIC_SLIDE
 		draw_texture_rect_region(TEXTURE, Rect2(head - Vector2(8, 8), Vector2(16, 16)), _pic(pic), color)
+	if ring_points > 0:
+		if _rings.size() != ring_points:
+			_rings.resize(ring_points)
+		draw_multiline(_rings, Frontier.ALLY_RING, 1.5)

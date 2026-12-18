@@ -52,12 +52,17 @@ const HEROES := {"timo": ["BUERO_CHESTS_3"], "niklas": ["CHRIS_BUERO_1400"], "ma
 	"anouk": ["RECHENZENTRUM_HOCH_1400"], "naomi": ["FABRIK_CEO"], "dana": ["ZENTRALE_KILLS_5000"],
 	"ricarda": ["ZENTRALE_CFO_HOCH"], "john": ["WIN_RECHENZENTRUM"], "leonie": ["WIN_ZENTRALE"],
 	"hendrik": ["ZENTRALE_CHESTS_20"], "jule": ["FABRIK_CEO"], "svenja": ["CAMPUS_HYPER_HOCH"], "domir": ["WIN_RECHENZENTRUM"],
-	"ilse": ["RECHENZENTRUM_TWINS"], "rosa": ["METAVERSE_CEO_HOCH"], "ben": ["WIN_FABRIK"], "henno": ["ZENTRALE_KILLS_5000"]}
+	"ilse": ["RECHENZENTRUM_TWINS"], "rosa": ["METAVERSE_CEO_HOCH"], "ben": ["WIN_FABRIK"], "henno": ["ZENTRALE_KILLS_5000"],
+	"yusuf": ["ZENTRALE_CFO_HOCH"], "jannik": ["WIN_ZENTRALE"], "malte": ["RECHENZENTRUM_HOCH_1400"],
+	"okan": ["WIN_FABRIK"], "greta": ["CAMPUS_HYPER_HOCH"],
+	"mia": ["METAVERSE_CEO_HOCH"]}
 ## Figuren, die auch jeder Feierabend auf einer Karte öffnet, der in der Liste „karten“ steht (wie im Kartenbaum, ohne die
 ## Bestleistungen in Records): So bekommt John (Leonie) sofort, wer dort schon vor dem Update Feierabend gemacht hat, auch
 ## wenn der Erfolg dazu fehlt (rückwirkend aus dem gespeicherten Stand, chrizz 28.10.2026). Domir mit derselben Bedingung
-## wie John ebenso, Ben mit der Geisterfabrik.
-const HERO_WINS := {"john": "rechenzentrum", "leonie": "zentrale", "domir": "rechenzentrum", "ben": "fabrik"}
+## wie John ebenso, Ben mit der Geisterfabrik, Jannik (chrizz 13.12.2026) mit der Konzernzentrale wie Leonie, Okan
+## (vorläufig, chrizz entscheidet) mit der Geisterfabrik wie Ben.
+const HERO_WINS := {"john": "rechenzentrum", "leonie": "zentrale", "domir": "rechenzentrum", "ben": "fabrik",
+	"jannik": "zentrale", "okan": "fabrik"}
 ## Die Karten sind eine Kette: Feierabend im Rechenzentrum öffnet die Geisterfabrik, Feierabend dort die
 ## Konzernzentrale. Das Rechenzentrum selbst kommt schon mit 14 Uhr (im Großraumbüro, sonst ist nichts offen),
 ## weil der erste Feierabend bei vielen erst nach zehn und mehr Runden kommt und es vorher etwas Neues geben soll.
@@ -79,9 +84,22 @@ const MAPS := {"rechenzentrum": ["TIME_1400"], "fabrik": ["WIN_RECHENZENTRUM"], 
 ## haben die meisten bis dahin längst (er öffnet ja schon die Konzernzentrale), er kommt also wie eine eigene Stufe.
 ## Henno nach Rosa als letzte Figur (55, keine Runde der Vibes): Die Kündigungswelle (Dana, 30) haben die meisten bis dahin
 ## längst, er kommt also wie eine eigene Stufe zwischen Rosa (50) und der Singularität (TREE_EARLIEST[3], 60).
+## Yusuf, Jannik und Malte (Zweig figuren-yjm, bestätigt von chrizz am 13.12.2026) teilen sich Erfolge, die bisher je
+## eine Figur öffneten, und kommen nach Henno, je in einer Lücke ohne Vibe und ohne Ebene des Kartenbaums: Yusuf, der
+## Controller, mit dem „Jahresabschluss“ (CFO in der Konzernzentrale auf hoch, wie Ricarda) nach 58 Runden; Jannik, der
+## Headhunter, mit dem „Marmor-Moment“ (Feierabend in der Konzernzentrale, wo die Leute sitzen, die er abwirbt; wie Leonie,
+## auch über HERO_WINS) nach 63; Malte, der Druckerbeauftragte, mit „Hochverfügbar“ (im Rechenzentrum auf hoch bis 14 Uhr:
+## Drucker, die nie ausfallen; wie Anouk) nach 66. Wer das jeweils geschafft hat, hat sie sofort, sobald genug Runden
+## gespielt sind; sie kommen also wie eigene Stufen nach der Singularität (60) und ihrem Stück (61).
+## Okan, Greta und Mia (Zweig figuren-ogm, 13.12.2026; vorläufig, chrizz entscheidet) ebenso nach Malte, je drei Runden
+## Abstand: Okan, die Haustechnik, mit „Licht aus“ (Feierabend in der Geisterfabrik, wo es tropft und brummt; wie Ben, der
+## Facility-Manager, auch über HERO_WINS) nach 69; Greta, die Sicherheitsbeauftragte, mit „Abgeschaltet“ (Hyperscaler auf
+## hoch: Not-Aus fürs Rechenzentrum der Cloud; wie Svenja) nach 72; Mia, Social Media, mit „Realitätscheck“ (Avatar-CEO
+## auf hoch im Metaverse; wie Rosa) nach 75.
 const EARLIEST := {"timo": 3, "rechenzentrum": 5, "john": 5, "niklas": 7, "mats": 10, "fabrik": 12, "anouk": 15,
 	"ilse": 18, "zentrale": 20, "naomi": 22, "leonie": 24, "jule": 26, "domir": 28, "dana": 30, "ben": 32, "hendrik": 35, "ricarda": 40, "svenja": 45,
-	"rosa": 50, "henno": 55}
+	"rosa": 50, "henno": 55, "yusuf": 58, "jannik": 63, "malte": 66,
+	"okan": 69, "greta": 72, "mia": 75}
 ## Kartenbaum: so viele Runden mindestens je Ebene (Index wie Maps.TREE), zusätzlich zu beiden Eltern; eigene Liste,
 ## weil EARLIEST nur Figuren und Karten mit Erfolgen kennt (test_catalog)
 const TREE_EARLIEST := [0, 25, 40, 60]
@@ -124,6 +142,14 @@ const WEAPONS := {
 	"deadline": {"text": "Mit Rosa die Deadline auf Stufe 8 bringen.", "check": {"hero": "rosa", "weapon": "deadline"}},
 	# Henno kommt nach Rosa (Runde 55), sein Hype-Train also als letzter
 	"hypetrain": {"text": "Mit Henno den Hype-Train auf Stufe 8 bringen.", "check": {"hero": "henno", "weapon": "hypetrain"}},
+	# Yusuf, Jannik und Malte kommen nach Henno (Runde 58, 63, 66), ihre Waffen also in dieser Reihenfolge als letzte
+	"stechuhr": {"text": "Mit Yusuf die Stechuhr auf Stufe 8 bringen.", "check": {"hero": "yusuf", "weapon": "stechuhr"}},
+	"abwerben": {"text": "Mit Jannik Abwerben auf Stufe 8 bringen.", "check": {"hero": "jannik", "weapon": "abwerben"}},
+	"tonerspur": {"text": "Mit Malte die Toner-Spur auf Stufe 8 bringen.", "check": {"hero": "malte", "weapon": "tonerspur"}},
+	# Okan, Greta und Mia kommen nach Malte (Runde 69, 72, 75), ihre Waffen also danach
+	"sprinkleranlage": {"text": "Mit Okan die Sprinkleranlage auf Stufe 8 bringen.", "check": {"hero": "okan", "weapon": "sprinkleranlage"}},
+	"feueralarm": {"text": "Mit Greta den Feueralarm auf Stufe 8 bringen.", "check": {"hero": "greta", "weapon": "feueralarm"}},
+	"stressball": {"text": "Mit Mia den Stressball auf Stufe 8 bringen.", "check": {"hero": "mia", "weapon": "stressball"}},
 }
 ## Höchste Stufe der Waffen, für den Stand bei „weapon“ (test_procurement prüft, dass sie für alle gilt)
 const WEAPON_TOP := 8
@@ -194,21 +220,22 @@ static var seen_list: Variant = null
 ## ist (Einstellung „alles_offen“), ist jede Figur, jeder gebaute Ort, jeder Effort, jede Waffe und jedes Stück offen,
 ## die Runden bekommen alle Waffen, und die Weiterbildung läuft über ein Testkonto mit 10.000 Token-Cache (Profile). Umschaltbar: nichts davon wird als „gesehen“ gespeichert, aus stellt den
 ## normalen Fortschritt wieder her. Erfolge bleiben echt, Online-Koop und Tagesauftrag unberührt, die Rundenstatistik
-## markiert solche Runden (RunLog „alles_offen“). Vor dem öffentlichen Start TEST_BUTTON auf false.
+## markiert solche Runden (RunLog „alles_offen“). Steam blendet ihn über test_button() aus; TEST_BUTTON erst auf false, wenn
+## auch Browser und iPhone ohne Testphase laufen (docs/projektwissen.md, „Testphase“).
 const TEST_BUTTON := true
 const ALL_OPEN_SETTING := "alles_offen"
 
 
 ## Gibt es den Knopf hier? Nicht in der Steam-Fassung (jede exportierte Desktop-Fassung): Early Access ist öffentlich
 ## (chrizz, 19.11.2026). Browser und iPhone (TestFlight) behalten ihn vorerst. Ein früher eingeschaltetes „alles_offen“
-## zählt dort nicht, der Fortschritt ist der normale.
+## zählt dort nicht, der Fortschritt ist der normale. Im Presse-Modus nie: Da ist ohnehin alles offen.
 static func test_button() -> bool:
-	return TEST_BUTTON and not (OS.has_feature("template") and OS.has_feature("pc"))
+	return TEST_BUTTON and not (OS.has_feature("template") and OS.has_feature("pc")) and not Presse.aktiv()
 
 
-## Alles offen (Testphase)?
+## Alles offen (Testphase, oder Presse-Modus über den Steam-Branch press)?
 static func all_open() -> bool:
-	return test_button() and bool(Settings.read(ALL_OPEN_SETTING, false))
+	return Presse.aktiv() or (test_button() and bool(Settings.read(ALL_OPEN_SETTING, false)))
 
 
 ## An: dazu ein frisches Testkonto mit Token-Cache für die Weiterbildung (Profile.start_test), aus: weg damit.

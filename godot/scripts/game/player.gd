@@ -53,6 +53,8 @@ var revived := 0
 ## Gemerkte Merge-Requests (MergeFund): eingesammelt, aber noch ohne Paar zum Verschmelzen; höchstens einer je Runde, im Hud ein
 ## kleines Zeichen neben den Waffen. Online im Abbild aus dem Spielstand (KoopSnapshot).
 var merges := 0
+## Rechenzeit aus Rack 42 (Rack42.PACE): Die Waffen feuern bis Feierabend schneller (Game.weapon_pace)
+var rack_pace := false
 ## Für die Erfolge: Spielzeit des letzten Treffers (−1: noch keiner) und wenigstes Leben als Anteil
 var last_hit := -1.0
 var lowest := 1.0
@@ -121,6 +123,9 @@ func moved(from: Vector2, dt: float, input: Vector2) -> Vector2:
 		to = game.bosses.hyper.tether(index, to)
 		to = game.bosses.hft.fence(to)
 		to = game.bosses.frontier.fence(to)
+	# Rack 42: drinnen bleibt die Figur im Raum
+	if game.rack != null:
+		to = game.rack.fence(to)
 		# Sog des Hausmeisters (Singularität, Überstunden)
 		to = game.bosses.janitor.pull(to, dt)
 	return game.obstacles.push_out(to.x, to.y, RADIUS)

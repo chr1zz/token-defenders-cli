@@ -23,6 +23,16 @@ const CELL := 40
 ## bleibt doppelt groß (2 Pixel Rand statt 4), so bleiben es zwei Reihen und die Tafel passt auf 320 Pixel Höhe
 const CROWDED_COLUMNS := 11
 const CROWDED_CELL := 36
+## Mehr als zwei Reihen zu elf (seit Yusuf, Jannik und Malte, 25 Waffen): dreizehn Spalten zu 36 Pixeln mit 2 Pixeln
+## Abstand, die Tafel dafür PACKED_WIDTH breit (passt in 600 Pixel Breite), so bleiben es zwei Reihen
+const PACKED_COLUMNS := 13
+const PACKED_GAP := 2
+const PACKED_WIDTH := 586.0
+## Mehr als zwei Reihen zu dreizehn (seit Greta, 27 Waffen; Zweig figuren-ogm): vierzehn Spalten zu 34 Pixeln (1 Pixel Rand
+## um das doppelt große Bildzeichen) mit 2 Pixeln Abstand, die Tafel TIGHT_WIDTH breit (passt in 600), zwei Reihen
+const TIGHT_COLUMNS := 14
+const TIGHT_CELL := 34
+const TIGHT_WIDTH := 596.0
 ## Zelle eines Praktikanten: sein erstes Laufbild 24 × 32 einfach groß, 4 Pixel Rand, so hoch wie die Waffen
 const INTERN_CELL := Vector2(32, 40)
 ## Noch nicht gefunden: Zelle dunkel wie der gesperrte Turbo-Knopf, die Figur als Silhouette
@@ -136,6 +146,13 @@ func _ready() -> void:
 func open(id: String) -> void:
 	hero_id = id
 	var hero := Characters.get_hero(id)
+	var choices := Loadout.choices(id)
+	var crowded := choices.size() > 2 * COLUMNS
+	var packed := choices.size() > 2 * CROWDED_COLUMNS
+	var tight := choices.size() > 2 * PACKED_COLUMNS
+	custom_minimum_size.x = TIGHT_WIDTH if tight else PACKED_WIDTH if packed else WIDTH
+	grid.columns = TIGHT_COLUMNS if tight else PACKED_COLUMNS if packed else CROWDED_COLUMNS if crowded else COLUMNS
+	grid.add_theme_constant_override("h_separation", PACKED_GAP if packed else 4)
 	var texture := Characters.texture(hero["id"])
 	picture.texture = Art.frame(texture, 0)
 	picture.custom_minimum_size = Vector2(64, texture.get_height() * 2)
@@ -152,11 +169,8 @@ func open(id: String) -> void:
 		grid.remove_child(child)
 		child.queue_free()
 	weapon_buttons.clear()
-	var choices := Loadout.choices(id)
-	var crowded := choices.size() > 2 * COLUMNS
-	grid.columns = CROWDED_COLUMNS if crowded else COLUMNS
 	for weapon in choices:
-		grid.add_child(_cell(weapon, crowded))
+		grid.add_child(_cell(weapon, crowded, tight))
 	chosen = Loadout.weapon(id)
 	_mark()
 	_describe(chosen)
@@ -190,10 +204,10 @@ func _column_width() -> float:
 	return custom_minimum_size.x - 20.0 - 64.0 - 10.0
 
 
-func _cell(weapon: String, crowded := false) -> Button:
+func _cell(weapon: String, crowded := false, tight := false) -> Button:
 	var cell := UiTheme.button("")
-	var size := CROWDED_CELL if crowded else CELL
-	var inset := 2.0 if crowded else 4.0
+	var size := TIGHT_CELL if tight else CROWDED_CELL if crowded else CELL
+	var inset := 1.0 if tight else 2.0 if crowded else 4.0
 	cell.custom_minimum_size = Vector2(size, size)
 	cell.tooltip_text = Lang.t(Items.WEAPONS[weapon]["name"])
 	var icon := TextureRect.new()

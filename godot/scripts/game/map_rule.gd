@@ -120,3 +120,9 @@ func wrap(_center: Vector2, _period: Vector2) -> void:
 ## Feierabend: nichts mehr, was ins Endbild oder in die Überstunden ragt.
 func clear() -> void:
 	pass
+
+
+## Die Figuren sind gerade in Rack 42 gegangen (Game.rack_switched): Drinnen ruht die Regel (Game.rules_live, update läuft
+## nicht), was sie am Bildschirm zeigt, einmal nachziehen, ohne ihren Zustand zu löschen.
+func rack_switched() -> void:
+	pass

@@ -42,10 +42,42 @@ static func index_of(id: String) -> int:
 	return index_of(DEFAULT)
 
 
-## Gewählter Effort (Einstellung „effort“), solange er freigeschaltet ist, sonst der voreingestellte.
+## Gewählter Effort (Einstellung „effort“), solange er freigeschaltet ist, sonst der voreingestellte; ohne Wahl preset.
 static func chosen() -> String:
-	var id := clean(Settings.read("effort", DEFAULT))
+	var id := clean(Settings.read("effort", preset()))
 	return id if Unlocks.effort_open(id) else DEFAULT
+
+
+## Effort, solange in der Firma keiner gewählt ist (Entscheidung von chrizz, 07.12.2026, Messung „Touch gegen Tastatur“ in
+## docs/balancing.md): Neue Spieler am Touchgerät (noch keine Runde in dieser Firma) beginnen auf niedrig, sonst mittel.
+## Nur die Vorauswahl, jeder kann in der Kartenwahl umstellen; die Werte der Stufen sind dieselben. Mit Charakter-Code im
+## Browser erst, wenn der Stand vom Server da ist (Profile.state_known, auch nicht während ein Code übernommen wird,
+## Profile.switching): Die Firma kann anderswo schon Runden haben. Ändert sich das, zeigt die Kartenwahl es gleich
+## (TitleScreen._on_effort_account), damit die Runde mit dem angezeigten Effort startet.
+static func preset() -> String:
+	if int(Achievements.stats.get("RUNS", 0)) == 0 and Profile.state_known() and not Profile.switching() \
+			and touch_device():
+		return "niedrig"
+	return DEFAULT
+
+
+## Touchgerät für die Vorauswahl: dieselbe Erkennung wie die Touch-Hinweise und die Größe der Touch-Knöpfe
+## (InputPrompts.touch, ScreenFit.touch_scale: iPhone und iPad, im Browser ein grober Zeiger, also Handy und Tablet, nicht
+## der Laptop mit Touchscreen und Maus), aber ohne den Merker „zuletzt Gamepad“: Der wechselt mit jeder Eingabe, und die
+## Kartenwahl zeigte sonst einen anderen Effort, als die Runde dann nimmt. Nie das Steam Deck (Touchscreen, gespielt mit
+## Gamepad; SteamBridge.on_deck).
+static func touch_device() -> bool:
+	if SteamBridge.on_deck():
+		return false
+	return InputPrompts.simulated_touch or OS.has_feature("mobile") or ScreenFit.coarse_pointer()
+
+
+## Vor jeder Runde (main.gd: lokal, online, Tagesauftrag): Gilt noch die Voreinstellung niedrig, wird sie zur Wahl der
+## Firma, damit sie nach der ersten Runde (RUNS > 0) bleibt. Eine gespeicherte Wahl bleibt, wie sie ist; mittel wird nicht
+## geschrieben (wie bisher).
+static func settle() -> void:
+	if str(Settings.read("effort", "")) == "" and preset() != DEFAULT:
+		Settings.write("effort", preset())
 
 
 ## Kennung, wenn es sie gibt, sonst die voreingestellte (gegen Unsinn aus Einstellungen und vom Netz).

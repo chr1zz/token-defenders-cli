@@ -21,14 +21,35 @@ extends Node
 ## nach duty_rank (wie rang() in bestenliste.php): Feierabend vor allem anderen, früherer Feierabend vor späterem, sonst
 ## länger durchgehalten. Unter Steam steht der Rang in den Punkten (mal LONG_FACTOR plus Erledigte). Bekannte Grenze:
 ## Steams Listen der Überstunden zeigen dort 17 Uhr als Beginn, die Bestenliste im Browser rechnet genau.
+##
+## Monatslisten (nur Steam, seit 0.43.2): Was in die normale Liste einer Karte geht (auch der Feierabend nach Überstunden,
+## mit dessen Werten und im Monat des Feierabends, Game.closing „month“), geht dazu still in BESTENLISTE_M_<KARTE>_<JJJJMM>
+## (Monat in UTC wie auf der Infoseite, this_month; gleiche Punkte und Details, Steam behält je Spieler den besten Wert).
+## Nur hochladen, keine Antwort ans Spiel; die Infoseite zeigt sie (deploy/seite/steam-bestenliste.php). Überstunden und
+## Tagesauftrag haben keine Monatsliste.
+##
+## Unter Steam laufen alle Aufträge über eine gemeinsame Schlange, die das Endfenster überlebt (SteamBoards): Wer gleich neu
+## startet, verliert keinen Eintrag. Sie achtet auf Steams Grenze für das Hochladen und schickt Monatswerte nur mit Luft.
 
 ## Antwort: Einträge, eigener Platz und Zahl der Runden der Liste kind; nach dem Eintragen von Überstunden map_place, der
 ## Platz derselben Runde in der normalen Liste der Karte (dort mit den Werten von 17 Uhr; bestenliste.php platz_karte),
 ## sonst 0.
-signal listed(entries: Array, place: int, total: int, kind: String, map_place: int)
-signal failed(reason: String)
+## Alle drei Signale nennen request, die Nummer der Anfrage, die submit, fetch, fetch_overtime und fetch_daily
+## zurückgeben (je Knoten fortlaufend ab 1): Wer nur die zuletzt gestellte Anfrage zeigt, übergeht ältere Antworten
+## (Endfenster nach Überstunden, schnelles Umschalten der Liste; Codex-Review zu #75). Fehler, die schon beim Stellen
+## feststehen, kommen erst danach (deferred), wenn die Nummer beim Aufrufer angekommen ist.
+signal listed(entries: Array, place: int, total: int, kind: String, map_place: int, request: int)
+signal failed(reason: String, kind: String, request: int)
+## Unter Steam: Der Eintrag für die Liste kind wartet schon länger (Steams Grenze für das Hochladen, SteamBoards.LATER_MS)
+## und geht später hoch; listed oder failed kommen danach noch.
+signal delayed(kind: String, request: int)
 
 const NAME_LENGTH := 16
+## Was bestenliste.php als Fehler schicken kann, damit es übersetzt wird (test_lang prüft die Einträge, server_pruefen.py
+## und test_lang, dass jeder Fehlertext der PHP-Datei hier steht)
+const SERVER_MESSAGES := ["Liste nicht lesbar", "Kein Platz für die Liste", "Liste gerade belegt", "Angaben unvollständig",
+	"Angaben unplausibel", "Liste nicht gespeichert", "Unbekannte Karte", "Unbekannter Tagesauftrag", "Nur GET und POST",
+	"Kein JSON", "Zu viele Einträge, später noch einmal", "Überstunden unplausibel"]
 const STEAM_PREFIX := "BESTENLISTE_"
 const STEAM_TOP := 10
 ## Steam: k_ELeaderboardSortMethodDescending, k_ELeaderboardDisplayTypeNumeric, k_ELeaderboardDataRequestGlobal
@@ -48,13 +69,13 @@ const DUTY_WON := 10000
 
 var _request: HTTPRequest
 var _busy := false
-## Für welche Liste die laufende Anfrage im Browser ist; wartende Anfragen als [Methode, Inhalt, Abfrage, Liste]
+## Für welche Liste die laufende Anfrage im Browser ist und welche Nummer sie hat; wartende Anfragen als [Methode, Inhalt,
+## Abfrage, Liste, Nummer]
 var _sent_kind := ""
+var _sent_request := 0
+## Zuletzt vergebene Nummer einer Anfrage (_ask)
+var _requests := 0
 var _waiting: Array = []
-## Unter Steam: Karte → Handle der Bestenliste, der laufende Auftrag und die wartenden
-var _handles := {}
-var _job := {}
-var _jobs: Array = []
 
 
 func _ready() -> void:
@@ -63,13 +84,7 @@ func _ready() -> void:
 	add_child(_request)
 	_request.request_completed.connect(_on_completed)
 	if on_steam():
-		var steam := SteamBridge.steam
-		# Sonst liefert GodotSteam die Details (Figur, Stufe, Feierabend) beim Herunterladen nicht mit
-		if steam.has_method("set_leaderboard_details_max"):
-			steam.call("set_leaderboard_details_max", 3)
-		steam.connect("leaderboard_find_result", _on_steam_found)
-		steam.connect("leaderboard_score_uploaded", _on_steam_uploaded)
-		steam.connect("leaderboard_scores_downloaded", _on_steam_downloaded)
+		SteamBoards.get_shared()
 
 
 static func available() -> bool:
@@ -96,48 +111,77 @@ static func nickname() -> String:
 	return clean_name(str(Settings.read("spitzname", "")))
 
 
-## Die besten Runden einer Karte.
-func fetch(map_id: String = "buero") -> void:
+## Neue Nummer für eine Anfrage (siehe Signale).
+func _ask() -> int:
+	_requests += 1
+	return _requests
+
+
+## Die besten Runden einer Karte; gibt die Nummer der Anfrage zurück.
+func fetch(map_id: String = "buero") -> int:
+	var request := _ask()
 	if on_steam():
-		_steam({"do": "liste", "map": map_id, "kind": "karte", "duty": Maps.has_duty(map_id)})
-		return
-	_send(HTTPClient.METHOD_GET, "", "karte=" + map_id.uri_encode(), "karte")
+		_steam({"do": "liste", "map": map_id, "kind": "karte", "duty": Maps.has_duty(map_id), "request": request})
+		return request
+	_send(HTTPClient.METHOD_GET, "", "karte=" + map_id.uri_encode(), "karte", request)
+	return request
 
 
 ## Die längsten Überstunden einer Karte; je Eintrag „zeit“ als Uhrzeit am Ende (Feierabend plus Überstunden), „stufe“ und
 ## „erledigt“ am Ende.
-func fetch_overtime(map_id: String) -> void:
+func fetch_overtime(map_id: String) -> int:
+	var request := _ask()
 	if on_steam():
-		_steam({"do": "liste", "map": "ue_" + map_id, "long": true, "base": Game.RUN_LENGTH, "kind": "ueberstunden"})
-		return
-	_send(HTTPClient.METHOD_GET, "", "karte=%s&liste=ueberstunden" % map_id.uri_encode(), "ueberstunden")
+		_steam({"do": "liste", "map": "ue_" + map_id, "long": true, "base": Game.RUN_LENGTH, "kind": "ueberstunden",
+			"request": request})
+		return request
+	_send(HTTPClient.METHOD_GET, "", "karte=%s&liste=ueberstunden" % map_id.uri_encode(), "ueberstunden", request)
+	return request
 
 
 ## Die Tagesliste eines Auftrags (Daily.for_day).
-func fetch_daily(day: Dictionary) -> void:
+func fetch_daily(day: Dictionary) -> int:
+	var request := _ask()
 	if on_steam():
-		_steam({"do": "liste", "map": daily_board(day), "long": true, "base": 0.0, "kind": "tag"})
-		return
-	_send(HTTPClient.METHOD_GET, "", "tag=%s&auftrag=%s" % [str(day["key"]).uri_encode(), Daily.signature(day).uri_encode()], "tag")
+		_steam({"do": "liste", "map": daily_board(day), "long": true, "base": 0.0, "kind": "tag", "request": request})
+		return request
+	_send(HTTPClient.METHOD_GET, "", "tag=%s&auftrag=%s" % [str(day["key"]).uri_encode(), Daily.signature(day).uri_encode()],
+		"tag", request)
+	return request
 
 
 ## Trägt eine Runde ein, wie bestenliste.php sie erwartet; die Antwort gilt für ihre Liste (kind_for: Karte,
-## Überstunden der Karte oder Tagesauftrag). Unter Steam mit dem Namen aus Steam, player_name zählt dann nicht.
-func submit(result: Dictionary, player_name: String) -> void:
+## Überstunden der Karte oder Tagesauftrag). Unter Steam mit dem Namen aus Steam, player_name zählt dann nicht. Gibt die
+## Nummer der Anfrage zurück (unter Steam nach Überstunden auch die des stillen Feierabends, Liste „karte“), im
+## Presse-Modus 0 ohne Eintrag.
+func submit(result: Dictionary, player_name: String) -> int:
+	# Presse-Modus: nie in eine Bestenliste (das Endfenster sagt es, EndPanel.board_refusal)
+	if Presse.aktiv():
+		return 0
 	var plan := entry_for(result, player_name)
+	var request := _ask()
 	if on_steam():
 		# Nach Überstunden zuerst noch einmal der Feierabend um 17 Uhr in die normale Liste, wie bestenliste.php es mit
 		# demselben Eintrag tut: Ging der Eintrag um 17 Uhr schief, fehlte er dort sonst. Stand er schon da, ändert sich
 		# nichts (Steam behält den besten Wert); ein Fehler dabei bleibt still, gemeldet hat ihn schon der erste Versuch.
+		var jobs: Array = []
 		var closing: Dictionary = plan.get("closing", {})
 		if not closing.is_empty():
-			_steam({"do": "eintragen", "map": str(closing["board"]), "score": int(closing["score"]), "details": closing["details"],
-				"long": false, "base": 0.0, "kind": "karte", "quiet": true, "duty": bool(plan.get("duty", false))})
-		_steam({"do": "eintragen", "map": str(plan["board"]), "score": int(plan["score"]), "details": plan["details"],
+			jobs.append({"do": "eintragen", "map": str(closing["board"]), "score": int(closing["score"]), "details": closing["details"],
+				"long": false, "base": 0.0, "kind": "karte", "quiet": true, "duty": bool(plan.get("duty", false)), "request": request})
+		jobs.append({"do": "eintragen", "map": str(plan["board"]), "score": int(plan["score"]), "details": plan["details"],
 			"long": bool(plan["long"]), "base": float(plan.get("base", 0.0)), "kind": str(plan["kind"]),
-			"duty": bool(plan.get("duty", false)) and str(plan["kind"]) == "karte"})
-		return
-	_send(HTTPClient.METHOD_POST, JSON.stringify(plan["entry"]), str(plan["query"]), str(plan["kind"]))
+			"duty": bool(plan.get("duty", false)) and str(plan["kind"]) == "karte", "request": request})
+		for job in jobs:
+			_steam(job)
+		# Still auch in die Liste des Monats (nur hochladen: keine Antwort, kein Fehler fürs Endfenster); die gemeinsame
+		# Schlange merkt den besten Wert und schickt ihn, wenn Steams Grenze für das Hochladen es zulässt
+		var month: Dictionary = plan.get("month", {})
+		if not month.is_empty():
+			SteamBoards.get_shared().hold_month(str(month["board"]), int(month["score"]), month["details"])
+		return request
+	_send(HTTPClient.METHOD_POST, JSON.stringify(plan["entry"]), str(plan["query"]), str(plan["kind"]), request)
+	return request
 
 
 ## In welche Liste eine Runde gehört: „tag“ (Tagesauftrag), „ueberstunden“ (mindestens eine volle Sekunde nach dem
@@ -154,8 +198,10 @@ static func kind_for(result: Dictionary) -> String:
 ## um 17 Uhr; ein Feierabend wie jeder andere), dazu ueberstunden (Sekunden nach dem Feierabend), ue_stufe und
 ## ue_erledigt am Ende; für Steam dann closing (board, score und details des Feierabends in der normalen Liste). Weniger als eine Sekunde
 ## Überstunden trägt nur den Feierabend ein (bestenliste.php verlangt mindestens eine). Im Tagesauftrag mit tag und
-## auftrag und der ganzen Zeit samt Überstunden, nur in der Tagesliste.
-static func entry_for(result: Dictionary, player_name: String) -> Dictionary:
+## auftrag und der ganzen Zeit samt Überstunden, nur in der Tagesliste. Außer im Tagesauftrag für Steam auch month (board,
+## score und details wie in der normalen Liste, für die Liste des Monats; month: JJJJMM, sonst nach Überstunden der Monat
+## des Feierabends aus closing, sonst dieser Monat in UTC).
+static func entry_for(result: Dictionary, player_name: String, month: String = "") -> Dictionary:
 	var map_id := str(result.get("map", "buero"))
 	var kind := kind_for(result)
 	var entry := {"id": result["run_id"], "name": clean_name(player_name), "figur": result["hero"], "karte": map_id,
@@ -196,7 +242,37 @@ static func entry_for(result: Dictionary, player_name: String) -> Dictionary:
 			plan["details"] = steam_details(result)
 			plan["long"] = true
 			plan["base"] = closed_at
+	if kind != "tag":
+		# Die Werte der normalen Liste (nach Überstunden die vom Feierabend, wie closing)
+		var shown: Dictionary = plan.get("closing", plan)
+		# Nach Überstunden der Monat des Feierabends: Er stand schon um 17 Uhr in dessen Liste, ein Monatswechsel in den
+		# Überstunden brächte ihn sonst ein zweites Mal in eine zweite
+		var closed_in := str(result.get("closing", {}).get("month", ""))
+		var chosen := month if month != "" else closed_in if closed_in != "" else this_month()
+		plan["month"] = {"board": month_board(map_id, chosen), "score": shown["score"], "details": shown["details"]}
 	return plan
+
+
+## Monat als JJJJMM aus einem Datum wie Time.get_date_dict_from_system(): „202612“.
+static func month_key(date: Dictionary) -> String:
+	return "%04d%02d" % [int(date["year"]), int(date["month"])]
+
+
+## Dieser Monat in UTC, wie steam-bestenliste.php ihn für „Diesen Monat“ und „Letzter Monat“ rechnet (in Ortszeit stünde
+## eine Runde kurz nach Mitternacht am Monatsersten östlich von UTC in einer Liste, die die Seite noch nicht anbietet).
+static func this_month() -> String:
+	if clock_month != "":
+		return clock_month
+	return month_key(Time.get_datetime_dict_from_system(true))
+
+
+## Nur für Tests: die Uhr auf diesen Monat (JJJJMM) gestellt, leer heißt die Systemuhr
+static var clock_month := ""
+
+
+## Name der Steam-Liste einer Karte in einem Monat (ohne Präfix): „m_buero_202612“, bei Steam BESTENLISTE_M_BUERO_202612.
+static func month_board(map_id: String, month: String) -> String:
+	return "m_%s_%s" % [map_id, month]
 
 
 ## Name der Steam-Bestenliste eines Tagesauftrags (ohne Präfix): „tag_20261019“.
@@ -204,25 +280,27 @@ static func daily_board(day: Dictionary) -> String:
 	return "tag_" + str(day["key"]).replace("-", "")
 
 
-func _send(method: HTTPClient.Method, body: String, query: String, kind: String) -> void:
+func _send(method: HTTPClient.Method, body: String, query: String, kind: String, request: int) -> void:
 	if not available():
-		failed.emit(Lang.t("Die Bestenliste gibt es nur im Browser."))
+		failed.emit.call_deferred(Lang.t("Die Bestenliste gibt es nur im Browser und unter Steam."), kind, request)
 		return
 	if _busy:
-		_waiting.append([method, body, query, kind])
+		_waiting.append([method, body, query, kind, request])
 		return
 	var url: Variant = JavaScriptBridge.eval("new URL('bestenliste.php', location.href).href", true)
 	_busy = true
 	_sent_kind = kind
+	_sent_request = request
 	var error := _request.request(str(url) + "?" + query, ["Content-Type: application/json"], method, body)
 	if error != OK:
 		_busy = false
-		failed.emit(Lang.t("Bestenliste nicht erreichbar."))
+		failed.emit.call_deferred(Lang.t("Bestenliste nicht erreichbar."), kind, request)
 
 
 func _on_completed(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_busy = false
 	var kind := _sent_kind
+	var request := _sent_request
 	var data: Variant = null
 	var json := JSON.new()
 	if result == HTTPRequest.RESULT_SUCCESS and json.parse(body.get_string_from_utf8()) == OK:
@@ -231,14 +309,20 @@ func _on_completed(result: int, code: int, _headers: PackedStringArray, body: Pa
 		for entry: Variant in data["liste"]:
 			if entry is Dictionary:
 				Art.need_cjk(str(entry.get("name", "")), self)
-		listed.emit(data["liste"], int(data.get("platz", 0)), int(data.get("anzahl", 0)), kind, int(data.get("platz_karte", 0)))
+		listed.emit(data["liste"], int(data.get("platz", 0)), int(data.get("anzahl", 0)), kind, int(data.get("platz_karte", 0)),
+			request)
 	elif data is Dictionary and data.get("fehler") is String:
-		failed.emit(Lang.t("Bestenliste: %s") % data["fehler"])
+		failed.emit(Lang.t("Bestenliste: %s") % server_message(data["fehler"]), kind, request)
 	else:
-		failed.emit(Lang.t("Bestenliste nicht erreichbar."))
+		failed.emit(Lang.t("Bestenliste nicht erreichbar."), kind, request)
 	if not _waiting.is_empty():
 		var next: Array = _waiting.pop_front()
-		_send(next[0], next[1], next[2], next[3])
+		_send(next[0], next[1], next[2], next[3], next[4])
+
+
+## Fehlertext des Servers in der eingestellten Sprache; unbekannte (etwa von einer neueren bestenliste.php) bleiben, wie sie sind.
+static func server_message(text: String) -> String:
+	return Lang.t(text) if text in SERVER_MESSAGES else text
 
 
 ## Punkte für Überstunden und Tagesauftrag unter Steam: volle Sekunden mal 100.000 plus Erledigte.
@@ -299,103 +383,7 @@ static func steam_entry(score: int, details: PackedInt32Array, player_name: Stri
 		"stufe": details[1] if details.size() > 1 else 1, "feierabend": details.size() > 2 and details[2] == 1}
 
 
+## Unter Steam über die gemeinsame Schlange (SteamBoards); die Antwort kommt als listed oder failed hierher, solange es
+## diesen Knoten noch gibt.
 func _steam(job: Dictionary) -> void:
-	_jobs.append(job)
-	_steam_next()
-
-
-func _steam_next() -> void:
-	if not _job.is_empty() or _jobs.is_empty():
-		return
-	_job = _jobs.pop_front()
-	_job["since"] = Time.get_ticks_msec()
-	var handle := int(_handles.get(_job["map"], 0))
-	if handle == 0:
-		# Angelegt wird eine Liste nur beim Eintragen: Wer bloß schaut, legte sonst etwa für jeden Tag eine Liste des
-		# Tagesauftrags an
-		var board := STEAM_PREFIX + str(_job["map"]).to_upper()
-		if _job["do"] == "eintragen":
-			SteamBridge.steam.call("findOrCreateLeaderboard", board, STEAM_DESCENDING, STEAM_NUMERIC)
-		else:
-			SteamBridge.steam.call("findLeaderboard", board)
-	else:
-		_steam_go(handle)
-
-
-func _steam_go(handle: int) -> void:
-	_job["handle"] = handle
-	if _job["do"] == "eintragen":
-		SteamBridge.steam.call("uploadLeaderboardScore", int(_job["score"]), true, _job["details"], handle)
-	else:
-		SteamBridge.steam.call("downloadLeaderboardEntries", 1, STEAM_TOP, STEAM_GLOBAL, handle)
-
-
-func _steam_done() -> void:
-	_job = {}
-	_steam_next()
-
-
-## Der laufende Steam-Auftrag ist gescheitert: melden (außer still, siehe submit), dann der nächste.
-func _steam_failed() -> void:
-	if not bool(_job.get("quiet", false)):
-		failed.emit(Lang.t("Bestenliste nicht erreichbar."))
-	_steam_done()
-
-
-func _process(_delta: float) -> void:
-	if not _job.is_empty() and Time.get_ticks_msec() - int(_job["since"]) > STEAM_TIMEOUT_MS:
-		_steam_failed()
-
-
-## Die Signale von Steam gehen an alle Bestenlisten: nur die Antwort auf den eigenen Auftrag zählt.
-func _mine(handle: int) -> bool:
-	return not _job.is_empty() and int(_job.get("handle", 0)) == handle
-
-
-func _on_steam_found(handle: int, found: int) -> void:
-	if _job.is_empty() or _job.has("handle"):
-		return
-	if handle != 0 and str(SteamBridge.steam.call("getLeaderboardName", handle)) != STEAM_PREFIX + str(_job["map"]).to_upper():
-		return
-	if found == 0 or handle == 0:
-		# Noch nie eingetragen (nur gesucht, nicht angelegt): eine leere Liste, kein Fehler
-		if _job["do"] == "liste" and not _job.has("place"):
-			listed.emit([], 0, 0, str(_job.get("kind", "karte")), 0)
-			_steam_done()
-		else:
-			_steam_failed()
-		return
-	_handles[_job["map"]] = handle
-	_steam_go(handle)
-
-
-func _on_steam_uploaded(success: bool, handle: int, score: Dictionary) -> void:
-	if not _mine(handle):
-		return
-	if not success:
-		_steam_failed()
-		return
-	_job["place"] = int(score.get("global_rank_new", 0))
-	_job["do"] = "liste"
-	_steam_go(handle)
-
-
-func _on_steam_downloaded(_message: String, handle: int, entries: Array) -> void:
-	if not _mine(handle) or _job["do"] != "liste":
-		return
-	var steam := SteamBridge.steam
-	var out: Array = []
-	for entry in entries:
-		var score := int(entry.get("score", 0))
-		var details: PackedInt32Array = entry.get("details", PackedInt32Array())
-		var player_name := str(steam.call("getFriendPersonaName", int(entry.get("steam_id", 0))))
-		Art.need_cjk(player_name, self)
-		if _job.get("long", false):
-			out.append(long_entry(score, details, player_name, float(_job.get("base", 0.0))))
-		elif _job.get("duty", false):
-			out.append(duty_entry(score, details, player_name))
-		else:
-			out.append(steam_entry(score, details, player_name))
-	listed.emit(out, int(_job.get("place", 0)), int(steam.call("getLeaderboardEntryCount", handle)), str(_job.get("kind", "karte")),
-		0)
-	_steam_done()
+	SteamBoards.get_shared().add(job, self)

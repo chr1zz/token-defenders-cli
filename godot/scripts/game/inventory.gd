@@ -26,14 +26,20 @@ const WEAPON_SCRIPTS := {
 	"deadline": preload("res://scripts/weapons/deadline.gd"),
 	"saugroboter": preload("res://scripts/weapons/saugroboter.gd"),
 	"hypetrain": preload("res://scripts/weapons/hypetrain.gd"),
+	"stechuhr": preload("res://scripts/weapons/stechuhr.gd"),
+	"abwerben": preload("res://scripts/weapons/abwerben.gd"),
+	"tonerspur": preload("res://scripts/weapons/tonerspur.gd"),
+	"sprinkleranlage": preload("res://scripts/weapons/sprinkleranlage.gd"),
+	"feueralarm": preload("res://scripts/weapons/feueralarm.gd"),
+	"stressball": preload("res://scripts/weapons/stressball.gd"),
 }
 
 ## Was es beim Aufstieg gibt, wenn nichts mehr auszubauen ist; man kann es immer wieder nehmen
 const EXTRAS := {
 	"ueberstunden": {"name": "Mehrarbeit", "text": "+4 % Schaden für diese Runde", "icon": "uhr"},
-	"teamevent": {"name": "Teamevent", "text": "+10 % max. Gesundheit für diese Runde", "icon": "herz"},
+	"teamevent": {"name": "Teamevent", "text": "+10 % max. Leben für diese Runde", "icon": "herz"},
 	"cache": {"name": "Spesenabrechnung", "text": "+%d Token-Cache", "icon": "cache"},
-	"pizza": {"name": "Pizza", "text": "+30 Gesundheit", "icon": "pizza"},
+	"pizza": {"name": "Pizza", "text": "+30 Leben", "icon": "pizza"},
 }
 
 var game: Game

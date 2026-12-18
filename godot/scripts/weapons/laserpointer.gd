@@ -28,7 +28,7 @@ const UPGRADES := [{"damage": 4.0}, {"pierce": 2}, {"area": 0.2}, {"damage": 3.0
 	{"area": 0.2}, {"damage": 6.0, "pierce": 2}]
 const EVOLVED := {"damage": 23.0, "tick": 0.3, "amount": 3, "pierce": 10, "area": 1.6, "speed": 1.8}
 ## Einzahl und Mehrzahl auf Deutsch, Englisch, Spanisch und Chinesisch
-const WORDS := ["Strahl", "Strahlen", "beam", "beams", "haz", "haces", "道光束", "道光束", "feixe", "feixes", "ビーム", "ビーム"]
+const WORDS := ["Strahl", "Strahlen", "beam", "beams", "haz", "haces", "道光束", "道光束", "feixe", "feixes", "光線", "光線"]
 ## Länge des Strahls (Pixel, mal Fläche) und Trefferradius (halbe Breite, mal Wurzel der Fläche)
 const LENGTH := 170.0
 const WIDTH := 3.0
@@ -119,7 +119,10 @@ func _burn() -> void:
 	var reach := length()
 	var radius := WIDTH * sqrt(maxf(0.25, area()))
 	var hit_damage := damage()
+	# Die Sperrzeit rechnet mit game.time: Rechenzeit aus Rack 42 hier eigens (nie unter TICK_MIN, Codex-Review PR #79)
 	var lock := tick()
+	if holder.rack_pace and game.overtime_from < 0.0:
+		lock = maxf(TICK_MIN, lock / Rack42.PACE)
 	var limit := pierce()
 	var p := holder.position
 	var walls := game.walls

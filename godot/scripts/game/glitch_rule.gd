@@ -296,7 +296,8 @@ func _draw_over() -> void:
 	var e := game.enemies
 	var now := game.time
 	var view := game.view_rect()
-	if lag_warn >= 0.0 or game.lag_left > 0.0:
+	# In Rack 42 ruht der Paketverlust (Game.rules_live): dann auch keine Anzeige (Codex-Review PR #79)
+	if (lag_warn >= 0.0 or game.lag_left > 0.0) and not game.in_rack():
 		var u := 1.0 - clampf(lag_warn / LAG_WARN, 0.0, 1.0) if lag_warn >= 0.0 else 1.0
 		var pic := Hazards.pic_named(PIC_SPIN[int(now * 8.0) % 4])
 		var inner := view.grow(-4.0)

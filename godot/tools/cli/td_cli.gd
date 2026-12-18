@@ -28,6 +28,9 @@ func _initialize() -> void:
 			quit(1)
 			return
 		var outcome: Dictionary = CliRun.verify(replay)
+		# Ein Skriptfehler im Nachspielen gibt ein leeres Ergebnis: als Fehlschlag melden und beenden, nie hängen
+		if not outcome.get("ok") is bool:
+			outcome = {"type": "verify", "ok": false, "reason": "replay could not be checked"}
 		_say(outcome)
 		quit(0 if outcome["ok"] else 1)
 		return
@@ -38,7 +41,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	run_.oracle = _ask
-	_say(run_.run())
+	var end: Dictionary = run_.run()
+	if end.get("type") != "end":
+		_say({"type": "error", "error": "the run stopped with an internal error"})
+		quit(1)
+		return
+	_say(end)
 	quit(0 if run_.aborted == "" else 1)
 
 

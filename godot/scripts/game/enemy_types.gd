@@ -8,7 +8,7 @@ enum { JUNIOR, BRO, KRYPTO, BERATER, BANKER, PE, HEDGE, CFO, SNACK, GIER, TWIN_B
 	OUTSOURCER, LIQUIDATOR, BOARD_CHAIR, BOARD_LEFT, BOARD_RIGHT, PROBE, ORCHESTRATOR, SUBAGENT, SAAS, HYPERSCALER, REPLICA,
 	ANCHOR, MINER, NFT_BRO, RIG, WHALE, CEO_LEDER, BUYER, ADVISER, STROHMANN, JETSKI, HOLDING, SHELL_CO, OWNER, MAILBOX,
 	BODYGUARD, YACHT_INVESTOR, AVATAR, INFLUENCER, AVATAR_CEO, AVATAR_CLONE, TRAINEE, DAYTRADER, ALGO_BOT, HFT,
-	AGENT, FRONTIER, HAUSMEISTER }
+	AGENT, FRONTIER, HAUSMEISTER, SABOTEUR }
 
 const F_ELITE := 1
 const F_BOSS := 2
@@ -180,6 +180,11 @@ const TYPES := [
 	# Geheimer Gast der Überstunden in der Singularität: der Hausmeister (Janitor: saugt Tokens und Funde weg, läuft zur
 	# Steckdose des Modells, dort Stromausfall), frei erfunden; eigenes Bild hausmeister.png (vier Laufbilder, zwei Posen)
 	{"name": "Der Hausmeister", "hp": 38000.0, "speed": 32.0, "power": 20.0, "xp": 300.0, "radius": 16.0, "resist": 1.0, "row": 0, "texture": "hausmeister", "scale": 2.2, "flags": F_BOSS | F_STEERED},
+	# Rack 42 (docs/konzept-rack-42.md, Rack42): der Saboteur, ein Unternehmensberater mit Kabelschere, der aus den
+	# Kabelschächten kommt und zum Server läuft statt zur Figur (Enemies.update fragt Rack42.target); dort schneidet er ihm
+	# Leben ab (Rack42.DRAIN). Etwas zäher als der Berater, damit man ihn nicht im Vorbeigehen erledigt. Zeile 33 im
+	# Gegner-Atlas (tools/sprites.py SABOTEUR)
+	{"name": "Saboteur", "hp": 40.0, "speed": 42.0, "power": 6.0, "xp": 4.0, "radius": 7.0, "resist": 0.3, "row": 33},
 ]
 
 ## Kartenkleidung, nur Optik: Zeile im Gegner-Atlas, die eine Sorte auf einer Karte statt ihrer eigenen trägt (Werte,
@@ -195,6 +200,7 @@ const LINES := {
 		"Let's circle back!", "Bonus first!", "Der Drucker geht nicht!", "Cost Center!", "Kannst du mal eben …",
 		"Tokens gehören dem Controlling!", "Zu teuer!", "Ich hab da mal 'ne Frage …", "Geht das bis heute Abend?"],
 	KRYPTO: ["To the moon!", "HODL!", "Kauf den Dip!", "Tokens? Meine Tokens!", "Wen Lambo?"],
+	SABOTEUR: ["Ich zieh mal den Stecker.", "On-Prem ist eine Kostenstelle!", "Ab in die Cloud damit!"],
 	BERATER: ["Wir müssen agiler werden!", "Low-hanging fruits!", "Lass uns das offline besprechen.", "Das ist ein Quick Win!", "Ich mach mal ein Deck."],
 	BANKER: ["Due Diligence!", "Das geht aufs Spesenkonto.", "Bonus!"],
 	PE: ["Wir übernehmen!", "Restrukturierung!", "Exit in drei Jahren!", "Kapitalspritze!", "Ins Portfolio damit!"],

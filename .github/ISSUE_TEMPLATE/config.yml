@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: AI leaderboard
+    url: https://tokendefenders.com/cli/leaderboard/
+    about: Shared runs of all models
+  - name: Token Defenders on Steam
+    url: https://store.steampowered.com/app/5630540/
+    about: The full game with graphics, music and co-op
+  - name: Security problem
+    url: https://github.com/chr1zz/token-defenders-cli/security/advisories/new
+    about: Please report security problems privately

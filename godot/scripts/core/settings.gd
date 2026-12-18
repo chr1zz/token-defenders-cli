@@ -27,7 +27,8 @@ static var _company_slot := 0
 static func _data() -> ConfigFile:
 	if _file == null:
 		_file = ConfigFile.new()
-		_file.load(PATH)
+		# Beschädigte Datei: aus der Sicherung, nie den lesbaren Rest darüber speichern (SafeConfig)
+		SafeConfig.load_into(_file, PATH)
 	return _file
 
 
@@ -48,7 +49,7 @@ static func _file_for(key: String) -> ConfigFile:
 		return _data()
 	if _company_file == null or _company_slot != n:
 		_company_file = ConfigFile.new()
-		_company_file.load(company_path(n))
+		SafeConfig.load_into(_company_file, company_path(n))
 		_company_slot = n
 	return _company_file
 
@@ -61,9 +62,9 @@ static func erase_company(n: int) -> void:
 		for key in COMPANY:
 			if data.has_section_key("spiel", key):
 				data.erase_section_key("spiel", key)
-		data.save(PATH)
+		SafeConfig.save(data, PATH)
 	else:
-		DirAccess.remove_absolute(company_path(n))
+		SafeConfig.remove(company_path(n))
 		if _company_slot == n:
 			_company_file = null
 
@@ -76,39 +77,59 @@ static func read(key: String, fallback: Variant = "") -> Variant:
 	return value
 
 
-static func write(key: String, value: Variant) -> void:
+## Liefert, ob das Speichern klappte (SafeConfig.save; OK auch, wenn sich nichts änderte). Im Speicher steht der Wert so
+## oder so. force speichert auch Unverändertes: Ein früheres Speichern desselben Werts kann gescheitert sein (SteamBridge).
+static func write(key: String, value: Variant, force: bool = false) -> Error:
 	var data := _file_for(key)
 	# Unverändert: nicht speichern. Die Datei trägt auch Erfolge und wartende Rundendatensätze, und im Browser ist jedes
 	# Speichern ein Schreibzugriff auf IndexedDB.
-	if data.has_section_key("spiel", key):
+	if not force and data.has_section_key("spiel", key):
 		var old: Variant = data.get_value("spiel", key)
 		if typeof(old) == typeof(value) and old == value:
-			return
+			return OK
 	data.set_value("spiel", key, value.duplicate(true) if value is Array or value is Dictionary else value)
-	data.save(PATH if data == _file else company_path(_company_slot))
+	return SafeConfig.save(data, PATH if data == _file else company_path(_company_slot))
+
+
+## Speichert diese Sitzung einen Spielstand nie, den sie braucht (SafeConfig.locked): Datei des Geräts, aktive Firma, ihre
+## Bestleistungen. Andere Firmen nicht, die liest Companies nur für die Übersicht (Review PR #71).
+static func locked() -> bool:
+	return SafeConfig.locked([PATH, company_path(slot()), Records.path()])
 
 
 ## Die Datei wurde von außen geändert (Tests): beim nächsten Zugriff neu laden.
 static func forget() -> void:
 	_file = null
 	_company_file = null
+	SafeConfig.forget()
 
 
 ## Einmalig nach der Umbenennung: Gibt es unter dem neuen Namen noch keine Einstellungen, kommen
 ## Einstellungen und Bestleistung aus dem Ordner des alten Namens herüber (der bleibt liegen). Läuft in
-## main.gd vor allem anderen. Liefert die übernommenen Dateien.
+## main.gd vor allem anderen, also auch vor SafeConfig.load_into. Liefert die übernommenen Dateien. Eine `.neu`
+## (SafeConfig.NEW) zählt als vorhandener Spielstand (Windows: Ziel gelöscht, Umbenennen nicht mehr geschafft; Codex-Review
+## PR #65), und was im neuen Ordner schon liegt, wird nie ersetzt.
 static func migrate() -> Array:
+	# Presse-Modus: eigener Spielstand, der normale Ordner bleibt unberührt
+	if Presse.aktiv():
+		return []
 	var here := OS.get_user_data_dir()
 	return carry_over(here.get_base_dir().path_join(OLD_NAME), here)
 
 
 static func carry_over(old_dir: String, new_dir: String) -> Array:
 	var copied: Array = []
-	if old_dir == new_dir or FileAccess.file_exists(new_dir.path_join(PATH.get_file())):
+	if old_dir == new_dir or _present(new_dir.path_join(PATH.get_file())):
 		return copied
 	DirAccess.make_dir_recursive_absolute(new_dir)
 	for name in [PATH.get_file(), Records.PATH.get_file()]:
 		var source := old_dir.path_join(name)
-		if FileAccess.file_exists(source) and DirAccess.copy_absolute(source, new_dir.path_join(name)) == OK:
+		var target := new_dir.path_join(name)
+		if FileAccess.file_exists(source) and not _present(target) and DirAccess.copy_absolute(source, target) == OK:
 			copied.append(name)
 	return copied
+
+
+## Liegt dort ein Spielstand, auch nur als fertige oder gesperrte Zwischendatei von SafeConfig?
+static func _present(path: String) -> bool:
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path + SafeConfig.NEW)

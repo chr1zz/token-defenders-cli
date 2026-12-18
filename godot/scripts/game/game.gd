@@ -151,6 +151,20 @@ var merge_revealed := false
 ## hin (AutoPilot._fetch). Sonst nicht (MergeSpot.allowed), und Messreihen und tools/regression.json bleiben vergleichbar.
 var merges_for_bots := false
 var merge_fund: MergeFund
+## Rack 42 (docs/konzept-rack-42.md, RackSpot, Rack42): die Tür draußen (Weltpixel, Vector2.INF: keine, auch nicht mehr, wenn
+## sie für diese Runde zu ist), das Gerücht dazu und ob das „?“ schon gezeigt wird. Setzt RackSpot in build(), im Online-Koop
+## rechnet das Abbild dieselbe Stelle wie der Server.
+var rack_spot := Vector2.INF
+var rack_rumor := ""
+var rack_revealed := false
+## Messreihen (tools/bots.gd --rack), vor build() zu setzen: Dann steht auch für Bots eine Tür, und der Autopilot geht hinein
+## (AutoPilot._rack). Sonst nicht (RackSpot.allowed), Messreihen und tools/regression.json bleiben vergleichbar.
+var racks_for_bots := false
+var rack: Rack42
+## Laufbahn (tools/laufbahn.gd), vor build() zu setzen: Dann lassen geheime Gäste auch für Bots ihren Fund fallen (Backofen mit der
+## Grafikkarte, Schließfach-Koffer mit dem Offshore-Konto; oven_due, vault_due), sofern gpu_pending/offshore_pending gesetzt sind.
+## Sonst nicht, und Tests, Messreihen und tools/regression.json bleiben, wie sie waren.
+var finds_for_bots := false
 ## Erkundete Fläche (seit 0.32, Explored): was schon im Bild war, für die Kartenansicht (MapView, open_map). Je Bild aus
 ## _update_view alle EXPLORE_EVERY Sekunden nachgetragen, auch beim Abbild im Browser (dort läuft kein step)
 var explored: Explored
@@ -478,6 +492,13 @@ func build() -> void:
 	merge_fund = MergeFund.new()
 	add_child(merge_fund)
 	merge_fund.setup(self)
+	# Rack 42: nach dem Merge-Request (beide Richtungen zählen), vor der Tür bleibt es frei
+	RackSpot.place(self)
+	if rack_spot != Vector2.INF:
+		obstacles.keep_free(rack_spot, RackSpot.CLEAR)
+	rack = Rack42.new()
+	add_child(rack)
+	rack.setup(self)
 	for figure in players:
 		figure.inventory = Inventory.new(self, figure)
 		var first := figure.inventory.add_weapon(start_weapon(figure.index))
@@ -519,6 +540,8 @@ func build() -> void:
 		# Danach das Gerücht zum Merge-Request: Es reiht sich hinter der Ansage zum Praktikanten ein, statt sie zu überdecken
 		if merge_rumor != "":
 			hud.announce(merge_rumor)
+		if rack_rumor != "":
+			hud.announce(rack_rumor)
 		camera.make_current()
 		Sfx.start_music()
 	_update_view(0.0)
@@ -681,6 +704,12 @@ func _debug_key(key: int) -> void:
 
 
 func _notification(what: int) -> void:
+	# Die Hindernisse hängen nicht im Baum (nur ihre Ebene in der Welt): mit der Runde freigeben, sonst blieben sie je
+	# Runde zurück (Test der CLI unter macOS 18.12.2026: „1 resources still in use at exit“ nach td-cli --verify)
+	if what == NOTIFICATION_PREDELETE:
+		if obstacles != null and is_instance_valid(obstacles) and not obstacles.is_inside_tree():
+			obstacles.free()
+		return
 	# Auf dem Handy auch, wenn die App in den Hintergrund geht. Online läuft die Runde weiter, da hält nichts an: Das
 	# Menü geht auf und der Autopilot steuert die eigene Figur, bis man zurück ist (sonst liefe sie mit der letzten
 	# Richtung weiter); gleich melden, ein Browser im Hintergrund rechnet keine Bilder mehr.
@@ -710,8 +739,9 @@ func step(dt: float) -> void:
 	_leash()
 	focus = _center()
 	focus_motion = (focus - before) / maxf(dt, 0.0001)
-	# Keine Ränder (Metaverse): alles ins Abbild nächst der neuen Bildmitte, bevor jemand Abstände rechnet
-	if wrap != null:
+	# Keine Ränder (Metaverse): alles ins Abbild nächst der neuen Bildmitte, bevor jemand Abstände rechnet (nicht in Rack 42,
+	# der Raum liegt außerhalb der Welt)
+	if wrap != null and not in_rack():
 		obstacles.follow(view_center())
 		wrap.apply(view_center())
 	# Praktikanten (seit 0.32): finden, mitlaufen, Auren (das Bremsen vor enemies.update)
@@ -720,6 +750,9 @@ func step(dt: float) -> void:
 	# Der Merge-Request weit draußen: einsammeln, gemerkte Funde einlösen
 	if merge_fund != null:
 		merge_fund.update(dt)
+	# Rack 42: Tür, Verteidigung des Servers (vor dem Spawner: drinnen kommt nur, was die Schächte bringen)
+	if rack != null:
+		rack.update(dt)
 	# Kartenregeln einmal je Schritt nachsehen: ohne Regeln (Ebene 1) und in der Feierabendrunde ruhen sie
 	var ruled := rules_live()
 	spawner.update(dt)
@@ -731,7 +764,8 @@ func step(dt: float) -> void:
 		for map_rule in map_rules:
 			map_rule.update(dt)
 	# Paketverlust (Metaverse, GlitchRule): Gegner, ihre Würfe und Vorwarnungen stehen still, die Figuren laufen weiter
-	var foe_dt := dt if lag_left <= 0.0 else 0.0
+	# (nicht in Rack 42: dort zählt GlitchRule nicht herunter, die Verteidigung stünde sonst still)
+	var foe_dt := dt if lag_left <= 0.0 or in_rack() else 0.0
 	bosses.update(foe_dt)
 	enemies.update(foe_dt)
 	hazards.update(foe_dt)
@@ -744,6 +778,9 @@ func step(dt: float) -> void:
 			var beat := bosses.weapon_pace(figure, weapon)
 			if ruled and beat > 0.0:
 				beat *= map_pace(figure, weapon)
+			# Rechenzeit aus Rack 42
+			if figure.rack_pace and overtime_from < 0.0:
+				beat *= Rack42.PACE
 			if beat > 0.0:
 				weapon.update(dt * beat)
 	projectiles.update(dt)
@@ -759,7 +796,7 @@ func step(dt: float) -> void:
 	# In Überstunden nicht mehr: Der Datensatz der Rundenstatistik endet am Feierabend, Bewegung und Ausweichen danach
 	# liest niemand. Woran die Überstunden scheitern, zählen die Treffer weiter (hurt_player, _check_downs). Mit Turbo
 	# gar nichts mehr (recording).
-	if recording() and overtime_from < 0.0:
+	if recording() and overtime_from < 0.0 and not in_rack():
 		_measure(dt)
 	track_trail()
 	# Mitten in der Runde die eigene Bestzeit knacken (nur wer noch keinen Feierabend auf der Karte hat)
@@ -801,6 +838,8 @@ func weapon_pace(figure: Player, weapon: Weapon) -> float:
 	var beat := bosses.weapon_pace(figure, weapon)
 	if beat > 0.0 and rules_live():
 		beat *= map_pace(figure, weapon)
+	if figure.rack_pace and overtime_from < 0.0:
+		beat *= Rack42.PACE
 	return beat
 
 
@@ -969,13 +1008,14 @@ func _update_view(delta: float) -> void:
 	explore_left -= delta
 	if explore_left <= 0.0:
 		explore_left = EXPLORE_EVERY
-		explored.mark(view_rect())
+		if not in_rack():
+			explored.mark(view_rect())
 
 
 ## Mitte des Bildes: die Mitte der Figuren, im Metaverse in der Zelle gehalten (WrapRule.camera_center: das Bild reicht
 ## nicht über den Rand, man sieht das Portal und springt hindurch).
 func view_center() -> Vector2:
-	if wrap == null:
+	if wrap == null or in_rack():
 		return focus + view_pan
 	return wrap.camera_center(focus + view_pan, view_size)
 
@@ -1352,7 +1392,7 @@ func emergency_stop() -> void:
 	for i in enemies.high:
 		if enemies.state[i] != Enemies.ALIVE:
 			continue
-		if enemies.flags[i] & (EnemyTypes.F_BOSS | EnemyTypes.F_PROP | EnemyTypes.F_GADGET):
+		if enemies.flags[i] & (EnemyTypes.F_BOSS | EnemyTypes.F_PROP | EnemyTypes.F_GADGET) or enemies.is_turned(i):
 			continue
 		if not view.has_point(Vector2(enemies.px[i], enemies.py[i])):
 			continue
@@ -1620,7 +1660,7 @@ func merge_fused(figure: Player, fusion: Fusion) -> void:
 ## beschafft ist (gpu_pending) und nur, wenn sie diese Runde auch freischalten darf (wie main._on_secret_down: nicht mit
 ## Testtasten, nicht beim Zuschauen, nicht im Tagesauftrag, nicht im Abbild). Sonst der Koffer wie immer.
 func oven_due() -> bool:
-	return gpu_pending and not cheated and autopilot == null and daily.is_empty() and not replica
+	return gpu_pending and not cheated and (autopilot == null or finds_for_bots) and daily.is_empty() and not replica
 
 
 ## Den Fund der Grafikkarte melden (einmal je Runde): beim Öffnen des Backofens, sonst am Ende der Runde, falls er noch
@@ -1645,7 +1685,7 @@ func settle_gpu() -> void:
 ## solange es nicht gefunden ist (offshore_pending), nicht mit Testtasten, nicht beim Zuschauen, nicht im Tagesauftrag,
 ## nicht im Abbild.
 func vault_due() -> bool:
-	return offshore_pending and not cheated and autopilot == null and daily.is_empty() and not replica
+	return offshore_pending and not cheated and (autopilot == null or finds_for_bots) and daily.is_empty() and not replica
 
 
 ## Den Fund des Offshore-Kontos melden (einmal je Runde): beim Öffnen des Schließfach-Koffers, sonst am Ende der Runde.
@@ -1789,7 +1829,7 @@ func map_open() -> bool:
 ## (State.PAUSED); online (Abbild) läuft sie weiter, die Karte liegt dann nur darüber, wie dort das Pausenmenü. Nur aus der
 ## laufenden Runde und nie über einem Fenster (Aufstieg, Koffer, Pause, Turbo, Praktikant, Ende). Liefert, ob sie aufging.
 func open_map() -> bool:
-	if hud == null or state != State.RUNNING or hud.panel_open():
+	if hud == null or state != State.RUNNING or hud.panel_open() or in_rack():
 		return false
 	if not replica:
 		state = State.PAUSED
@@ -2111,6 +2151,7 @@ func _finish(won_run: bool) -> void:
 		return
 	state = State.OVER
 	won = won_run
+	closed_month = Leaderboard.this_month()
 	settle_gpu()
 	# Feierabend: auf Ebene 1 um 17 Uhr, mit Pflichttermin eine feste Feierabendrunde nach seinem Fall (danach beginnen
 	# Überstunden; dass die Runde länger lief, solange noch Beute flog, ändert den Rang nicht)
@@ -2230,7 +2271,7 @@ func summary() -> Dictionary:
 		"players": players.size(), "cheated": cheated, "effort": effort["id"], "trail": _trail(), "first_evolution": first_evolution, "input": _input_kind(),
 		"turbo_from": turbo_from, "pace": pace, "modifiers": modifiers.duplicate(),
 		"interns": {"dabei": interns_brought.duplicate(), "gefunden": intern_found, "zeit": int(intern_found_at)},
-		"merge": _merge_summary()})
+		"merge": _merge_summary(), "rack": rack.summary() if rack != null else {}})
 
 
 ## Der Merge-Request dieser Runde für die Zusammenfassung (Bots, Tests): ob er eingesammelt wurde, wann (Sekunden, −1 nie) und von
@@ -2331,6 +2372,9 @@ var overtime_end := ""
 ## Stand um 17 Uhr: Zeit, Stufe, Erledigte, Tokens, Token-Cache, verbuchter Cache samt Teilen, Länge des Verlaufs,
 ## Zähler und erledigte Bosse (für die Statistik der Überstunden); online schickt der Koop-Server ihn mit
 var closing := {}
+## Monat (JJJJMM, UTC) am Ende des Arbeitstags (_finish): Mit Überstunden steht er in closing „month“, damit der Feierabend in
+## der Monatsliste desselben Monats bleibt (Leaderboard.entry_for)
+var closed_month := ""
 ## Längste Überstunden bisher auf dieser Karte (allein, mit Bildschirm): wer sie überholt, hört es gleich (Spawner)
 var overtime_best := 0.0
 ## Tagesauftrag (Daily.for_day), sonst leer
@@ -2377,7 +2421,7 @@ func start_overtime() -> void:
 		return
 	closing = {"time": closing_time(), "level": level, "kills": kills, "tokens": tokens, "token_cache": token_cache,
 		"cache": earned_cache(), "cache_parts": cache_parts(), "trail": trail.size(), "counters": counters.duplicate(),
-		"downed": downed.duplicate()}
+		"downed": downed.duplicate(), "month": closed_month if closed_month != "" else Leaderboard.this_month()}
 	overtime_from = closing_time()
 	time = maxf(time, overtime_from)
 	state = State.RUNNING
@@ -2544,7 +2588,45 @@ func live_achievements() -> bool:
 ## Laufen die Kartenregeln? Nur mit Regeln (ab Ebene 2) und nicht in der Feierabendrunde nach dem Pflichttermin: Dort
 ## ist der Sieg sicher, nichts soll mehr treffen oder bremsen. In Überstunden laufen sie wieder.
 func rules_live() -> bool:
-	return not map_rules.is_empty() and not (duty_lap and overtime_from < 0.0)
+	return not map_rules.is_empty() and not (duty_lap and overtime_from < 0.0) and not in_rack()
+
+
+## Sind die Figuren gerade in Rack 42 (abseits der Welt: keine Kartenregeln, kein Falten im Metaverse, kein Nachschub
+## draußen)?
+func in_rack() -> bool:
+	return rack != null and rack.inside
+
+
+## Rack 42 betreten oder verlassen: Die Horde geht wie in der Feierabendrunde, Geschosse, Würfe und gelenkte Gegner auch
+## (Bosse lassen die Tür nicht auf, Rack42._blocked).
+func clear_for_rack() -> void:
+	_clear_floor()
+	bosses.clear()
+
+
+## Rack 42 betreten (Rack42._enter), einmal beim Übergang (Codex volle Runde 16.12.2026): Die Rundenstatistik setzt aus wie
+## online beim Wählen (BehaviorLog.skip: Lagen vor und nach dem Raum folgen nicht aufeinander; laufende Reaktionsmessungen
+## schließt ReactionLog.step mit live = false, beim Eintritt entfernte Angriffe zählen nicht als ausgewichen), und die
+## Kartenregeln nehmen, was sie am Bildschirm zeigen, zurück (HeatRule: der Hitzerand; der Hitzestand bleibt). Drinnen
+## misst step nicht weiter.
+func rack_switched() -> void:
+	if recording() and overtime_from < 0.0:
+		for k in mini(players.size(), behaviors.size()):
+			behaviors[k].skip()
+		for k in mini(players.size(), reactions.size()):
+			reactions[k].step(self, players[k], 0.0, false)
+	for map_rule in map_rules:
+		map_rule.rack_switched()
+
+
+## Metaverse (WrapRule, Torus): das Abbild von p nächst at für Lagen, die sich Waffen merken (Weapon.near_view, Tonerspur,
+## Abwerben). Rack 42 liegt außerhalb der Torus-Periode: Drinnen faltet nichts (draußen Gemerktes bleibt draußen), und was im
+## Raum liegt, faltet draußen nicht vor die Figuren (Codex volle Runde 16.12.2026); das erst, wenn der Raum schon betreten
+## war: Im Torus laufen die Weltkoordinaten weiter und könnten die Gegend um den Raum auch ohne ihn erreichen. Ohne Torus p selbst.
+func fold(p: Vector2, at: Vector2) -> Vector2:
+	if wrap == null or in_rack() or (rack != null and rack.started_at >= 0.0 and Rack42.holds(p)):
+		return p
+	return WrapRule.near(p, at)
 
 
 ## Tempo einer Figur an dieser Stelle (alle Regeln zusammen).
@@ -2610,6 +2692,8 @@ func map_rule_of(id: String) -> MapRule:
 
 ## Wo ein Gegner entsteht (Enemies.spawn, Spawner.spawn_point; jede Regel darf die Stelle verschieben).
 func map_spawn(p: Vector2) -> Vector2:
+	if in_rack():
+		return p
 	for map_rule in map_rules:
 		p = map_rule.spawn_point(p)
 	return p

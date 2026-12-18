@@ -32,6 +32,10 @@ const DIGITS := {
 	"8": ["###", "#.#", "###", "#.#", "###"], "9": ["###", "#.#", "###", "..#", "###"],
 }
 const BANNER_TIME := 2.6
+## Unterkante der Ansage über der Bildmitte (die Figur steht in der Mitte)
+const BANNER_BOTTOM := -38.0
+## Höhe des Felds der Ansage (eine Zeile in der großen Schrift)
+const BANNER_HEIGHT := 32.0
 ## Wie weit der Daumen den Stick auslenkt (Spielpixel; am Handy quer etwa 1 cm), Größe des Knaufs, Knöpfe unten
 ## rechts auf Touchgeräten
 ## Daumenstick und Touch-Knöpfe in pt (ScreenFit.touch_scale rechnet in Spielpixel um): Radius, Knopf, Knöpfe unten
@@ -174,8 +178,9 @@ func _ready() -> void:
 	level_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	level_label.offset_left = -80.0
 	level_label.offset_right = -4.0
-	# Grundlinie 11: Großbuchstaben Zeile 2–10, je 2 Pixel Luft im 14er-Balken
-	level_label.offset_top = -2.0
+	# Grundlinie 11: Großbuchstaben Zeile 2–10, je 2 Pixel Luft im 14er-Balken. Fusion Pixel (Chinesisch, Japanisch)
+	# stünde so in Zeile 1–11, direkt unter der Kante (Dakuten von ベ angeschnitten): ein Pixel tiefer, Zeile 2–12
+	level_label.offset_top = -1.0 if Lang.cjk() else -2.0
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(level_label)
 
@@ -217,6 +222,9 @@ func _ready() -> void:
 	thermometer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	temperature_label.add_child(thermometer)
 	root.add_child(temperature_label)
+	# Marktindex und Temperatur gleich zeigen, nicht erst im ersten refresh: Die erste Ansage (Gerücht) kommt noch beim
+	# Aufbau, und _banner_ceiling kennt nur sichtbare Zeilen (sonst lag sie in kleinen Fenstern über der Temperatur)
+	_refresh_market()
 	_fit_hint()
 
 	kills_label = _counter("krawatte", BAR_HEIGHT + 4.0)
@@ -261,9 +269,11 @@ func _ready() -> void:
 	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	banner.offset_left = -BANNER_WIDTH * 0.5
 	banner.offset_right = BANNER_WIDTH * 0.5
-	banner.offset_top = -70.0
-	banner.offset_bottom = -38.0
+	banner.offset_top = BANNER_BOTTOM - BANNER_HEIGHT
+	banner.offset_bottom = BANNER_BOTTOM
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# In der kleinen Schrift unten im Feld, dicht über der Figur wie die große
+	banner.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	# Lange Ansagen brechen um, die zweite Zeile wächst nach oben (weg von der Figur in der Mitte)
 	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	banner.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -680,7 +690,10 @@ static func muted_note() -> Texture2D:
 
 
 ## Ansage setzen. Passt sie nicht in eine Zeile, wird sie so schmal, wie es bei gleich vielen Zeilen geht: ausgeglichene
-## Zeilen statt eines einzelnen Worts in der letzten. Ansagen sind selten, das Messen kostet nichts.
+## Zeilen statt eines einzelnen Worts in der letzten. Sie steht über der Figur und wächst nach oben, aber nie über die
+## Zeilen unter der Uhr (Hinweis, Marktindex, Temperatur): Ist dort zu wenig Platz (kleine Fenster wie 600 × 320, lange
+## Ansagen wie das Gerücht in zwei Zeilen), kommt sie in der kleineren Schrift und rückt zur Not nach unten (bis zum
+## 09.12.2026 lag sie dann über dem Hinweis, gefunden mit tools/textcheck.gd). Ansagen sind selten, das Messen kostet nichts.
 func _set_banner(text: String) -> void:
 	banner.text = text
 	var width := minf(BANNER_WIDTH, floorf(root.size.x) - 24.0)
@@ -688,9 +701,26 @@ func _set_banner(text: String) -> void:
 	var fold := ScreenRegions.fold_in(root)
 	if fold.has_area():
 		width = minf(width, floorf(ScreenRegions.side(Rect2(Vector2.ZERO, root.size), fold).size.x) - 8.0)
+	var ceiling := _banner_ceiling()
+	var bottom := floorf(root.size.y * 0.5) + BANNER_BOTTOM
+	var fit := _banner_fit(text, width, Art.size(26))
+	if bottom - maxf(BANNER_HEIGHT, float(fit[1])) < ceiling:
+		var small := _banner_fit(text, width, Art.size(13))
+		if float(small[1]) < float(fit[1]):
+			fit = small
+	# Immer die gemessene Größe setzen: Ohne Override erbte das Banner die Themegröße (16 statt 32, bei CJK 12 statt 24)
+	banner.add_theme_font_size_override("font_size", int(fit[2]))
+	# Unterkante zur Not tiefer; die Oberkante zieht mit (mehr Zeilen wachsen nach oben, GROW_DIRECTION_BEGIN)
+	banner.offset_bottom = BANNER_BOTTOM + maxf(0.0, ceiling - (bottom - maxf(BANNER_HEIGHT, float(fit[1]))))
+	banner.offset_top = banner.offset_bottom - BANNER_HEIGHT
+	_center(banner, ceilf(float(fit[0]) * 0.5) + 2.0)
+
+
+## Breite und Höhe der Ansage in einer Schriftgröße: [Breite, Höhe, Größe] mit ausgeglichenen Zeilen.
+func _banner_fit(text: String, width: float, size: int) -> Array:
 	var paragraph := TextParagraph.new()
 	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
-	paragraph.add_string(text, Art.bold(), Art.size(26))
+	paragraph.add_string(text, Art.bold(), size)
 	paragraph.width = width
 	var lines := paragraph.get_line_count()
 	if lines > 1:
@@ -701,7 +731,17 @@ func _set_banner(text: String) -> void:
 				low = paragraph.width
 			else:
 				width = paragraph.width
-	_center(banner, ceilf(width * 0.5) + 2.0)
+	var height := lines * Art.bold().get_height(size) + (lines - 1) * banner.get_theme_constant("line_spacing")
+	return [width, ceilf(height), size]
+
+
+## Unterkante der Zeilen unter der Uhr (mit etwas Luft): Darüber darf die Ansage nicht reichen.
+func _banner_ceiling() -> float:
+	var ceiling := 0.0
+	for line: Control in [clock, clock_hint, market_label, temperature_label]:
+		if line != null and line.visible:
+			ceiling = maxf(ceiling, line.get_rect().end.y + 2.0)
+	return ceiling
 
 
 func _set_text(label: Label, key: String, text: String) -> void:

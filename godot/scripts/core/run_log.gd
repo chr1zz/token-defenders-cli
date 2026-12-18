@@ -100,7 +100,7 @@ static func switch_on_unasked() -> void:
 ## Braucht diese Fassung eine ausdrückliche Einwilligung, bevor sie misst und sendet? Die Steam-Fassung (öffentlich
 ## verkauft), seit 0.27.3; Browser und iPhone-App liegen hinter Passwort bzw. TestFlight und bleiben ohne Frage.
 static func needs_consent() -> bool:
-	return SteamBridge.running or ask_in_tests
+	return (SteamBridge.running and not Presse.aktiv()) or ask_in_tests
 
 
 ## Für Tests: so tun, als bräuchte diese Fassung die Einwilligung (ohne Steam-Schnittstelle)
@@ -114,14 +114,18 @@ static func asked() -> bool:
 	return bool(Settings.read("statistik_frage", false))
 
 
+## Im Presse-Modus nie: nichts messen, ablegen oder senden.
 static func enabled() -> bool:
-	return asked() and bool(Settings.read("statistik", false))
+	return not Presse.aktiv() and asked() and bool(Settings.read("statistik", false))
 
 
 ## Knopf in der Bestenliste (bis 0.17.15 auch die Frage im Titelbild). Nein heißt auch: keine Kennung mehr auf
-## dem Gerät, nichts Wartendes senden, die lokale Ablage löschen. Bei der ersten Antwort überhaupt ebenso, auch
+## dem Gerät, nichts Wartendes senden, die lokale Ablage löschen. Im Presse-Modus nichts davon. Bei der ersten Antwort überhaupt ebenso, auch
 ## bei Ja: Was bis 0.15 ohne Frage gesammelt wurde, geht nie raus, die Statistik beginnt mit neuer Kennung.
 static func set_enabled(value: bool) -> void:
+	# Presse-Modus: keine Statistik, und die normale Ablage (LOCAL liegt nicht im Presse-Ordner) bleibt, wie sie ist
+	if Presse.aktiv():
+		return
 	var first := not asked()
 	Settings.write("statistik_frage", true)
 	if needs_consent():

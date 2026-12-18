@@ -32,9 +32,10 @@ static func load_best(map_id: String = "buero") -> Dictionary:
 	var best := {"time": 0.0, "level": 0, "kills": 0, "tokens": 0.0, "runs": 0, "wins": 0, "overtime": 0.0}
 	if Maps.has_duty(map_id):
 		best["closed"] = false
-	if file.load(path()) == OK:
+	# Auch bei einer beschädigten Datei ohne Sicherung gilt, was sich lesen ließ (SafeConfig hebt die Datei auf)
+	if SafeConfig.load_into(file, path()) != ERR_FILE_NOT_FOUND:
 		if migrate(file):
-			file.save(path())
+			SafeConfig.save(file, path())
 		for key in best:
 			best[key] = file.get_value(_section(map_id), key, best[key])
 	return best
@@ -80,10 +81,10 @@ static func submit(result: Dictionary) -> Array[String]:
 	if result.get("won", false):
 		best["wins"] = int(best["wins"]) + 1
 	var file := ConfigFile.new()
-	file.load(path())
+	SafeConfig.load_into(file, path())
 	for key in best:
 		file.set_value(_section(map_id), key, best[key])
-	file.save(path())
+	SafeConfig.save(file, path())
 	return improved
 
 
@@ -92,11 +93,11 @@ static func submit(result: Dictionary) -> Array[String]:
 static func tally(map_id: String, won: bool) -> void:
 	var best := load_best(map_id)
 	var file := ConfigFile.new()
-	file.load(path())
+	SafeConfig.load_into(file, path())
 	file.set_value(_section(map_id), "runs", int(best["runs"]) + 1)
 	if won:
 		file.set_value(_section(map_id), "wins", int(best["wins"]) + 1)
-	file.save(path())
+	SafeConfig.save(file, path())
 
 
 ## Überstunden auf einer Karte (Sekunden nach dem Feierabend, Ebene 1: 17 Uhr; Schlüssel „overtime“): true, wenn es die
@@ -105,9 +106,9 @@ static func submit_overtime(map_id: String, seconds: float) -> bool:
 	if seconds <= float(load_best(map_id)["overtime"]):
 		return false
 	var file := ConfigFile.new()
-	file.load(path())
+	SafeConfig.load_into(file, path())
 	file.set_value(_section(map_id), "overtime", seconds)
-	file.save(path())
+	SafeConfig.save(file, path())
 	return true
 
 

@@ -34,7 +34,14 @@ var watch := ""
 
 
 func _ready() -> void:
-	# Vor allem anderen: Spielstände aus der Zeit, als das Spiel noch Token Survivors hieß
+	# Vor allem anderen: Steam starten und den Branch fragen (Presse-Modus: eigener Spielstand, also bevor einer gelesen wird)
+	Presse.erkennen()
+	# Steam startet das Spiel neu (auch auf dem Presse-Branch): beenden, ohne einen Spielstand anzufassen
+	if SteamBridge.restarting:
+		set_process(false)
+		set_process_unhandled_input(false)
+		return
+	# Spielstände aus der Zeit, als das Spiel noch Token Survivors hieß
 	Settings.migrate()
 	# Spielstände als Firmen (seit 0.28): der bisherige wird Firma 1
 	Companies.ensure()
@@ -121,6 +128,8 @@ func show_title(lobby: bool = false) -> void:
 ## Online-Runde: das Abbild der Runde, die der Koop-Server rechnet.
 func start_online(info: Dictionary) -> void:
 	_clear()
+	if watch == "":
+		Efforts.settle()
 	game = Game.new(int(info["seed"]), true, info["heroes"], str(info["map"]), Efforts.clean(info.get("effort", Efforts.DEFAULT)))
 	Achievements.start_run()
 	Unlocks.at_run_start = Unlocks.open_names()
@@ -183,6 +192,9 @@ func start_game(ids: Array = [], map: String = "") -> void:
 		map_id = map
 	_clear()
 	SteamBridge.presence("#Status_Local" if hero_ids.size() > 1 else "#Status_Solo", {"karte": map_id})
+	# Vorauswahl festschreiben (neue Spieler am Touch: niedrig), bevor die Runde zählt (Efforts.settle)
+	if watch == "":
+		Efforts.settle()
 	game = Game.new(-1, true, hero_ids, map_id, Efforts.chosen())
 	# Gemessen wird nur für die Rundenstatistik, also nur wenn sie an ist (im Zuschaumodus zählt nichts)
 	game.measuring = RunLog.enabled() and watch == ""
@@ -232,6 +244,7 @@ func start_game(ids: Array = [], map: String = "") -> void:
 ## Tagesauftrag: die feste Runde des Tages (Daily), ohne Weiterbildung; Nochmal spielt denselben Auftrag noch einmal.
 func start_daily(day: Dictionary) -> void:
 	_clear()
+	Efforts.settle()
 	SteamBridge.presence("#Status_Solo", {"karte": str(day["map"])})
 	game = Daily.make_game(day)
 	game.measuring = RunLog.enabled()

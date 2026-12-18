@@ -66,7 +66,24 @@ class_name KoopProtocol
 ## mit dem Abbild rechnen (Daily Stand-up: Kreise nur fürs Auge, der Server zieht und trifft); am Ende des Spielstands die
 ## Saugroboter (Lage und Richtung je Roboter, KoopSnapshot._encode_robots), danach der Hype-Train (Henno: Waggons, Hype,
 ## Raid; KoopSnapshot._encode_trains).
-const REVISION := 25
+## 26: Zweig figuren-yjm (Yusuf, Jannik, Malte spielbar, einmal für den ganzen Zweig): im Zusatzbyte der Gegner Bit 64
+## eingefroren (Stechuhr) und Bit 128 abgeworben (Abwerben; Bit 7 der Sorte zeigt das Zusatzbyte an). Die Toner-Spur legen
+## Gäste aus der Lage der Figur selbst.
+## 27: Abwerben: am Ende des Spielstands die belegten Plätze je Jannik (KoopSnapshot._encode_recruiters), damit Gäste
+## Karten zu denselben Zielen werfen wie der Server.
+## 28: Zweig figuren-ogm (Okan, Greta, Mia spielbar, einmal für den ganzen Zweig): am Ende des Spielstands der Feueralarm
+## (Greta: Zahl der Alarme, Vorwarnung, Ursprung, Ringe, Reichweite, Sammelplätze; KoopSnapshot._encode_alarms). Server
+## mit Stand 27 kennen Okan, Greta und Mia nicht. Sprinkler und Stressbälle rechnen Gäste fürs Auge selbst.
+## 29: Review PR #68: Schwarm und Kreis (F_SWARM, F_RING) im Zusatzbyte der Gegner (Bit 4 und 8, außer beim Agenten),
+## damit Gäste Visitenkarten zu denselben Zielen werfen wie der Server (Enemies.can_turn).
+## 30: Rack 42 (docs/konzept-rack-42.md): am Ende des Spielstands nach dem Merge-Request Tür, „?“, drinnen, Abschnitt,
+## Leben des Servers, Uhr, nächster Schacht, Warten auf der Tür und wer Rechenzeit hat (KoopSnapshot._encode_rack); neue
+## Sorte SABOTEUR. Wo die Tür steht, würfelt das Abbild selbst (RackSpot.place).
+## 31: Codex-Review PR #79: Rack 42 mit Hinweis an der Tür (Bits 3 und 4), Restzeit im Raum (ein Byte nach Rechenzeit),
+## 32: dazu Beginn und Ende der Verteidigung (je u16, ganze Sekunden + 1).
+## 33: Codex volle Runde Rack 42 (16.12.2026): Feueralarm ohne Ringe und Sammelplätze, die jenseits der Tür liegen (nicht in
+## 16 Bit relativ zur Mitte, KoopSnapshot._fits); Aufbau gleich, nur weniger Einträge.
+const REVISION := 33
 const PORT := 9101
 ## Adresse des Koop-Servers; zum Ausprobieren ?koop=ws://127.0.0.1:9101 an die Adresse des Spiels hängen
 const URL := "wss://coop.test.wtf/tokendefenders/"
@@ -97,9 +114,20 @@ static func ticket_ok(ticket: String, secret: String, now: float) -> bool:
 	if parts.size() != 2 or secret == "":
 		return false
 	var expected := Crypto.new().hmac_digest(HashingContext.HASH_SHA256, secret.to_utf8_buffer(), parts[0].to_utf8_buffer())
-	if expected.hex_encode() != parts[1]:
+	if not same_bytes(expected.hex_encode().to_ascii_buffer(), parts[1].to_ascii_buffer()):
 		return false
 	return int(parts[0].get_slice(":", 0)) >= int(now)
+
+
+## Gleich lang und gleich, ohne beim ersten Unterschied abzubrechen (die Signatur soll sich nicht Stelle für Stelle
+## über die Antwortzeit erraten lassen): alle Stellen per XOR aufsummiert.
+static func same_bytes(a: PackedByteArray, b: PackedByteArray) -> bool:
+	if a.size() != b.size():
+		return false
+	var diff := 0
+	for k in a.size():
+		diff |= a[k] ^ b[k]
+	return diff == 0
 
 
 ## Ein Ticket ausstellen wie koop_ticket.php (für Tests).

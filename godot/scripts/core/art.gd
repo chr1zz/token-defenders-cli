@@ -119,8 +119,9 @@ const SMALL := 8
 const TEXT := 16
 ## Fusion Pixel 12 px (TakWolf, SIL OFL 1.1, Variante zh_hans, Release 2026.10.16; Wunsch von chrizz 22.10.2026, Lizenz in
 ## assets/fonts/FusionPixel-LICENSE.txt): bei Chinesisch für alle Texte, in den anderen Sprachen Ersatzschrift hinter
-## Pixel Operator (chinesische Spitznamen, der Name der Sprache). Pixelgenau in 12, 24, 36, ohne Fettschnitt. Im
-## Spielpaket außer im Web: Dort holt load_cjk sie erst bei Bedarf aus schrift/ neben dem Spiel (scripts/deploy.sh).
+## Pixel Operator (chinesische Spitznamen, der Name der Sprache). Pixelgenau in 12, 24, 36, ohne Fettschnitt. In jedem
+## Spielpaket, seit 09.12.2026 auch im Web: Als Ersatzschrift macht sie die Zeilen höher (16er-Zeile 22 statt 16 Pixel),
+## alle Layouts rechnen damit; ohne sie lagen im Web Texte übereinander, bis sie nachgeladen war.
 const CJK_PATH := "schrift/fusion-pixel-12px-proportional-zh_hans.otf.woff2"
 ## Dieselbe Schrift in der japanischen Fassung (Kanji in japanischer Form, Kana): bei Japanisch für alle Texte, mit der
 ## chinesischen als Ersatzschrift für Spitznamen. Gleiches Release, gleiche Lizenz.
@@ -141,7 +142,7 @@ static var _glitched := {}
 static var _font: Font
 static var _bold: Font
 static var _small: Font
-## Fusion Pixel, sobald geladen (im Web erst nach load_cjk)
+## Fusion Pixel zh_hans, sobald geladen (aus dem Spielpaket)
 static var _cjk: FontFile
 ## Die Schrift aller Texte bei Chinesisch: bis Fusion Pixel da ist, steht Pixel Operator darunter, dann wechselt sie
 ## an Ort und Stelle (base_font), und alles, was sie benutzt, zeichnet neu.
@@ -400,7 +401,7 @@ static func _chinese() -> Font:
 	return _cjk_face
 
 
-## Fusion Pixel aus dem Spielpaket (Editor, Tests, Desktop, iPhone); im Web null, bis load_cjk sie geholt hat.
+## Fusion Pixel zh_hans aus dem Spielpaket (überall, seit 09.12.2026 auch im Web); load_cjk holt sie nur, wenn sie fehlt.
 static func _cjk_file() -> FontFile:
 	if _cjk == null and ResourceLoader.exists("res://" + CJK_PATH):
 		_use_cjk(load("res://" + CJK_PATH) as FontFile)
@@ -431,7 +432,7 @@ static func _use_cjk(file: FontFile) -> void:
 ## Fusion Pixel holen, wenn sie gebraucht wird: bei Chinesisch, in der Sprachwahl, für chinesische Spitznamen; bei
 ## Japanisch nur die japanische Fassung (sie hat dieselben Zeichen, die chinesische käme nur als Ersatz für Pixel Operator
 ## dazu, sobald eine andere Sprache sie braucht). Im Web per HTTP aus schrift/ neben dem Spiel (wie die Musik in Sfx),
-## host hält die Anfrage; sonst liegt sie im Spielpaket.
+## host hält die Anfrage; die chinesische liegt seit 09.12.2026 auch dort im Paket, geholt wird dann nur die japanische.
 static func load_cjk(host: Node) -> void:
 	if not OS.has_feature("web"):
 		return

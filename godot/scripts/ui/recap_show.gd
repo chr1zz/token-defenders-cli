@@ -11,9 +11,11 @@ extends Control
 ## 4. Stärkste Phase: Erledigte je Spielminute als kleine Säulen, die nacheinander wachsen; die stärkste leuchtet gold.
 ##
 ## Die Werte sammelt Game während der Runde (best_hit, kill_marks, Player.lowest_at), facts liest sie am Ende einmal aus.
-## Ein Druck (Leertaste, Enter, Esc, A, B, Klick, Tippen) zeigt sofort alles, der nächste geht weiter; sonst geht es
-## HOLD Sekunden nach der letzten Karte von allein weiter. Alles hängt an time: echte Zeit über _process, Tests und
-## Fotos rufen advance direkt. Nur am Gerät mit Bild, nicht online, nicht für Bots (Game.recap_due).
+## Ein Druck (Leertaste, Enter, Esc, A, B, Klick, Tippen), solange Karten hereinkommen, zeigt sofort alles. Weiter geht
+## es nie von allein (Wunsch von chrizz, 14.12.2026): Stehen alle Karten, kommt unten der Knopf „Weiter“ mit Tastenhinweis
+## (am Touchgerät ohne); Klick oder Tippen darauf, Enter, Leertaste oder A bestätigen, nach der Schutzzeit GUARD (ein
+## doppelter Druck klickt nicht gleich weg, ein Klick auf den Knopf, der vorher begann, auch beim Loslassen danach nicht). Alles hängt an time: echte Zeit über _process, Tests und Fotos rufen
+## advance direkt. Nur am Gerät mit Bild, nicht online, nicht für Bots (Game.recap_due).
 
 signal finished
 
@@ -22,11 +24,19 @@ const T_FIRST := 0.35
 const T_EACH := 0.7
 const T_IN := 0.25
 const T_FILL := 0.8
-## So lange steht alles, bevor es von allein weitergeht
-const HOLD := 4.0
 const SKIP_GUARD := 0.25
+## Schutzzeit, nachdem alle Karten stehen: erst danach nimmt „Weiter“ an (der Knopf blendet so lange ein)
+const GUARD := 0.5
+## Innenabstand oben und unten im Knopf „Weiter“
+const NEXT_PAD := 2.0
+## Abstand zwischen Überschrift, Karten und Hinweis bzw. Weiter; wird es zu eng (600 × 320, lange Texte), der kleinere
+const SPACE := 8.0
+const SPACE_TIGHT := 4.0
 const CARD_WIDTH := 136.0
 const GAP := 8.0
+## Geschütztes Leerzeichen und Wortverbinder (unsichtbar, ohne Breite): Zahl und Einheit bleiben in einer Zeile (_glue)
+const NBSP := "\u00a0"
+const WORD_JOINER := "\u2060"
 ## Höhe der Fläche für die Bewegung in jeder Karte
 const ART_HEIGHT := 40.0
 ## Einflug von unten (Pixel)
@@ -40,6 +50,12 @@ var result: Dictionary = {}
 var facts: Dictionary = {}
 ## In dieser Runde mit dem Daumenstick gespielt: Dann heißt der Hinweis „Tippen“
 var touch := false
+## Touchgerät (InputPrompts.touch), beim Öffnen und bei jedem Wechsel der Eingabe ermittelt, nicht in jedem Bild: im
+## Browser fragt ScreenFit.coarse_pointer JavaScript (Codex-Review zu #75)
+var _touch_device := false
+## Begann der Druck auf „Weiter“ (button_down) vor dem Ende der Schutzzeit? Dann zählt sein Loslassen nicht (wie
+## EndPanel._pressable): Wer während der Einblendung drückt und danach loslässt, umginge sonst GUARD.
+var _early_press := false
 var playing := false
 var time := 0.0
 ## Karten in der Reihenfolge: je ein Wörterbuch mit kind, head, value (Callable p → Text), unit, foot
@@ -51,6 +67,10 @@ var _heads: Array[Label] = []
 ## Kleine Zeilen unter der Zahl (Einheit, Fuß): Ein Wort breiter als die Karte (lange Waffennamen wie
 ## „Sonderabschreibung“) bräche sonst mitten im Wort um, dann nehmen sie die kleine Schrift (_fit_lines)
 var _lines: Array[Label] = []
+## Breitestes unteilbares Stück jeder Zeile in _lines, x in der normalen, y in der kleinen Schrift: einmal beim Aufbau
+## gemessen (_measure), nicht in jedem Bild des Einflugs (_layout läuft dort je Bild; Codex-Review zu #72). Neu gemessen,
+## wenn die Schrift wechselt (im Web kommt Fusion Pixel nach).
+var _widths: Array[Vector2] = []
 ## Lage jeder Karte ohne Einflug (_layout rechnet sie nur bei Aufbau, Größenänderung und Faltzone)
 var _base: Array[Vector2] = []
 ## Läuft gerade ein Rückblick (AchievementToast hält Meldungen bis danach zurück)
@@ -73,9 +93,13 @@ static func toggle_label() -> String:
 var _progress := PackedFloat32Array()
 ## Was je Karte schon geschah: 1 eingeflogen (Ton), 2 gelandet (Einschlag, Funken)
 var _stage := PackedInt32Array()
+## Alles steht (Karten gefüllt, Einschläge vorbei, „Weiter“ ganz da): advance zählt nur noch die Zeit (Leerlauf, Codex PR #75)
+var _still := false
 var dim: ColorRect
 var title: Label
 var hint: Label
+## Weiter zum Endfenster, sobald alle Karten stehen (confirm)
+var next_button: Button
 var fx: Control
 
 
@@ -92,12 +116,27 @@ func _ready() -> void:
 	hint = UiTheme.label("", 13, UiTheme.MUTED)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(hint)
+	next_button = UiTheme.button("")
+	# Den Fokus nicht nehmen: Enter, Leertaste und A kommen über _input, Klick und Tippen über pressed
+	next_button.focus_mode = Control.FOCUS_NONE
+	# Flacher als sonst (oben und unten NEXT_PAD statt 6 Pixel Innenabstand): In 600 × 320 steht er unter den Karten,
+	# wo vorher nur die Hinweiszeile stand
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var style := UiTheme.make().get_stylebox(state, "Button").duplicate() as StyleBox
+		style.content_margin_top = NEXT_PAD
+		style.content_margin_bottom = NEXT_PAD
+		next_button.add_theme_stylebox_override(state, style)
+	next_button.visible = false
+	next_button.button_down.connect(func() -> void: _early_press = not ready_to_continue())
+	next_button.pressed.connect(_on_next_pressed)
+	add_child(next_button)
 	fx = Control.new()
 	fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fx)
 	# Neu anordnen nur bei Größenänderung und Faltzone (iPhone Duo), nicht in jedem Bild
 	ScreenRegions.watch(self, _layout)
+	InputPrompts.watch(_on_prompts)
 
 
 ## Was der Rückblick erzählt, aus der Runde am Ende gelesen (vor dem Aufräumen). end ist das Ergebnis (Game.summary).
@@ -147,7 +186,11 @@ func play(end_result: Dictionary, end_facts: Dictionary) -> void:
 	if AchievementToast.instance != null:
 		AchievementToast.instance.hold()
 	_build()
+	_touch_device = InputPrompts.touch()
+	_early_press = false
+	_still = false
 	_label_hint()
+	next_button.visible = false
 	_layout()
 	set_process(true)
 	advance(0.0)
@@ -170,7 +213,7 @@ func finish() -> void:
 	finished.emit()
 
 
-## Bis wann die letzte Karte fertig ist.
+## Bis wann die letzte Karte fertig ist; dann kommt „Weiter“.
 func done_at() -> float:
 	return T_FIRST + T_EACH * maxf(0.0, cards.size() - 1.0) + T_IN + T_FILL
 
@@ -183,15 +226,15 @@ func advance(delta: float) -> void:
 	if not playing:
 		return
 	time += delta
-	if time >= done_at() + HOLD:
-		finish()
+	if _still:
 		return
 	dim.modulate.a = clampf(time / 0.25, 0.0, 1.0)
 	title.modulate.a = clampf((time - 0.1) / 0.25, 0.0, 1.0)
 	# Solange Karten hereinkommen, neu anordnen (Umbrüche und Größen stehen erst nach dem ersten Layout von Godot fest),
-	# danach nur noch bei Größenänderung und Faltzone: In der Haltezeit steht alles still (Leerlauf)
+	# danach nur noch bei Größenänderung und Faltzone: Stehen alle Karten, steht alles still (Leerlauf)
 	if time <= done_at() + 0.1:
 		_layout()
+	var busy := false
 	for k in cards.size():
 		var since := time - T_FIRST - T_EACH * k
 		var arrive := clampf(since / T_IN, 0.0, 1.0)
@@ -212,50 +255,98 @@ func advance(delta: float) -> void:
 			_land(k)
 		if moving:
 			_arts[k].queue_redraw()
+		busy = busy or moving or p < 1.0
 	var done := time >= done_at()
-	hint.text = _hint_text(done)
-	hint.modulate.a = clampf((time - SKIP_GUARD) / 0.3, 0.0, 1.0) * 0.85
+	hint.visible = not done
+	if not done:
+		hint.modulate.a = clampf((time - SKIP_GUARD) / 0.3, 0.0, 1.0) * 0.85
+		return
+	if not next_button.visible:
+		next_button.text = _next_text()
+		next_button.visible = true
+		_place_next()
+	next_button.modulate.a = clampf((time - done_at()) / GUARD, 0.0, 1.0)
+	_still = not busy and next_button.modulate.a >= 1.0 and time > done_at() + 0.1
+
+
+## Nimmt „Weiter“ an: alle Karten stehen und die Schutzzeit ist um.
+func ready_to_continue() -> bool:
+	return playing and time >= done_at() + GUARD
 
 
 func _input(event: InputEvent) -> void:
 	if not playing:
 		return
+	# Gerätewechsel gleich übernehmen: Der Knoten von InputPrompts sieht ein Ereignis nicht mehr, das hier verbraucht
+	# wird (_input läuft in umgekehrter Baumreihenfolge), sonst bliebe „Weiter [Leertaste]“ nach dem Griff zum Gamepad
+	if InputPrompts.main != null:
+		InputPrompts.main.set_pad(InputPrompts.uses_pad(event, InputPrompts.pad))
 	var pressed := false
 	# Ein Finger kommt auch als nachgebildeter Mausklick: nur einmal zählen (wie HeroCard), sonst überspringt ein Tipp
 	# die Karten und schließt sie gleich mit
 	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if event is InputEventMouseButton:
-		pressed = event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]
-	elif event is InputEventScreenTouch:
-		pressed = event.pressed
-	else:
-		pressed = event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel")
+	var done := time >= done_at()
+	if event is InputEventMouseButton or event is InputEventScreenTouch:
+		# Stehen alle Karten, zählt nur ein Klick oder Tipp auf „Weiter“ (der Knopf bekommt ihn selbst, beim Tippen als
+		# nachgebildeten Mausklick); daneben geschieht nichts
+		if done:
+			return
+		if event is InputEventMouseButton:
+			pressed = event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]
+		else:
+			pressed = event.pressed
+	elif event.is_action_pressed("ui_accept"):
+		pressed = true
+	elif event.is_action_pressed("ui_cancel"):
+		# Esc und B zeigen nur alles, weiter geht es mit „Weiter“
+		pressed = true
+		if done:
+			if is_inside_tree():
+				get_viewport().set_input_as_handled()
+			return
 	if not pressed:
 		return
 	if is_inside_tree():
 		get_viewport().set_input_as_handled()
-	press()
-
-
-## Ein Druck: erst alles sofort zeigen (ohne die Töne nachzuholen), dann weiter zum Endfenster.
-func press() -> void:
-	if not playing or time < SKIP_GUARD:
-		return
-	if time < done_at():
-		for k in cards.size():
-			_stage[k] = 2
-		time = done_at()
-		advance(0.0)
+	if done:
+		confirm()
 	else:
+		press()
+
+
+## Ein Druck, solange Karten hereinkommen: alles sofort zeigen (ohne die Töne nachzuholen). Weiter geht es erst mit
+## confirm; ab hier läuft die Schutzzeit.
+func press() -> void:
+	if not playing or time < SKIP_GUARD or time >= done_at():
+		return
+	for k in cards.size():
+		_stage[k] = 2
+	time = done_at()
+	advance(0.0)
+
+
+## „Weiter“ (Knopf, Enter, Leertaste, A): zum Endfenster, sobald alle Karten stehen und die Schutzzeit um ist.
+func confirm() -> void:
+	if ready_to_continue():
 		finish()
+
+
+## Klick oder Tippen auf „Weiter“: nur, wenn auch der Druck erst nach der Schutzzeit begann.
+func _on_next_pressed() -> void:
+	var early := _early_press
+	_early_press = false
+	if not early:
+		confirm()
 
 
 # ---------------------------------------------------------------------------
 # Karten
 
 func _build() -> void:
+	# Erst aus dem Baum: Eine alte Fläche, die noch zeichnet, zeichnete sonst über _arts in die neue (zweiter Rückblick)
 	for panel in _panels:
+		remove_child(panel)
 		panel.queue_free()
 	_panels.clear()
 	_arts.clear()
@@ -306,6 +397,23 @@ func _build() -> void:
 		_panels.append(panel)
 		_arts.append(art)
 		_values.append(value)
+	_measure()
+	for font in [Art.font(), Art.small()]:
+		if not (font as Font).changed.is_connected(_font_changed):
+			(font as Font).changed.connect(_font_changed, CONNECT_DEFERRED)
+
+
+## Breiteste Stücke der kleinen Zeilen für _fit_lines.
+func _measure() -> void:
+	_widths.clear()
+	for line in _lines:
+		_widths.append(Vector2(_widest(line.text, Art.font(), Art.text_size()), _widest(line.text, Art.small(), Art.small_size())))
+
+
+func _font_changed() -> void:
+	_measure()
+	if visible:
+		_layout()
 
 
 ## Die Karten zu den Werten: nur, was die Runde hergibt.
@@ -317,8 +425,8 @@ static func _cards_for(data: Dictionary) -> Array:
 		var end := float(data.get("time", 0.0))
 		out.append({"kind": "held", "head": Lang.t("Durchgehalten"), "share": clampf(end / Game.RUN_LENGTH, 0.0, 1.0),
 			"value": func(p: float) -> String: return Fmt.clock(end * p),
-			"unit": Lang.t("%s des Arbeitstags") % _share_text(minf(end / Game.RUN_LENGTH, 1.0)),
-			"foot": Lang.t("Noch %s bis Feierabend.") % Fmt.office_left(end) if end < Game.RUN_LENGTH else ""})
+			"unit": Lang.t("%s des Arbeitstags") % _glue(_share_text(minf(end / Game.RUN_LENGTH, 1.0))),
+			"foot": Lang.t("Noch %s bis Feierabend.") % _glue(Fmt.office_left(end)) if end < Game.RUN_LENGTH else ""})
 	elif not low.is_empty():
 		var share := float(low["share"])
 		var at := float(low["at"])
@@ -339,7 +447,7 @@ static func _cards_for(data: Dictionary) -> Array:
 		var damage := float(mvp["damage"])
 		out.append({"kind": "mvp", "head": Lang.t("Top-Performer"), "icon": mvp["icon"], "share": float(mvp["share"]),
 			"value": func(p: float) -> String: return amount_text(damage * p),
-			"unit": Lang.t("%s des Schadens") % _share_text(float(mvp["share"])), "foot": mvp["name"]})
+			"unit": Lang.t("%s des Schadens") % _glue(_share_text(float(mvp["share"]))), "foot": mvp["name"]})
 	var minutes: Array = data.get("minutes", [])
 	if minutes.size() >= 2:
 		var shown := minutes.slice(maxi(0, minutes.size() - BARS_MAX))
@@ -372,11 +480,24 @@ static func _share_text(share: float) -> String:
 	return "%d%s%%" % [roundi(share * 100.0), "" if Lang.point_numbers() else " "]
 
 
+## Zahl und Einheit in einer Zeile („4 Std. 26 Min.“, „53 %“): Leerzeichen geschützt, bei Chinesisch und Japanisch dazu
+## ein Wortverbinder zwischen allen Zeichen; dort darf Godot sonst zwischen je zwei Schriftzeichen umbrechen
+## („定時まであと4時間26 / 分。“, Review zu #72).
+static func _glue(text: String) -> String:
+	var out := text.replace(" ", NBSP)
+	if not Lang.cjk():
+		return out
+	var chars := PackedStringArray()
+	for ch in out:
+		chars.append(ch)
+	return WORD_JOINER.join(chars)
+
+
 static func _ease_out(t: float) -> float:
 	return 1.0 - pow(1.0 - t, 3.0)
 
 
-## Karten gleich hoch in einer Reihe, mittig; Überschrift darüber, Hinweis darunter. Mit Faltzone (iPhone Duo halb
+## Karten gleich hoch in einer Reihe, mittig; Überschrift darüber, Hinweis bzw. „Weiter“ darunter. Mit Faltzone (iPhone Duo halb
 ## geöffnet) die Karten auf beide Seiten verteilt (links die erste Hälfte), Überschrift und Hinweis auf der breiteren.
 func _layout() -> void:
 	var count := cards.size()
@@ -407,9 +528,13 @@ func _layout() -> void:
 		_heads[k].custom_minimum_size.y = head
 		height = maxf(height, _panels[k].get_combined_minimum_size().y)
 	var title_height := title.get_combined_minimum_size().y
-	var hint_height := hint.get_combined_minimum_size().y
-	var total := title_height + 8.0 + height + 8.0 + hint_height
-	var top := floorf(maxf(4.0, (size.y - total) / 2.0))
+	# Platz für den höheren von Hinweis und Knopf, damit die Karten beim Wechsel nicht springen
+	var hint_height := maxf(hint.get_combined_minimum_size().y, next_button.get_combined_minimum_size().y)
+	var space := SPACE
+	if title_height + height + hint_height + 2.0 * SPACE + 2.0 * SPACE > size.y:
+		space = SPACE_TIGHT
+	var total := title_height + space + height + space + hint_height
+	var top := floorf(maxf(2.0, (size.y - total) / 2.0))
 	var side := ScreenRegions.side(Rect2(Vector2.ZERO, size), fold)
 	title.position = Vector2(side.position.x, top)
 	title.size = Vector2(side.size.x, title_height)
@@ -424,21 +549,32 @@ func _layout() -> void:
 		for i in n:
 			var k := first + i
 			_panels[k].size = Vector2(width, height)
-			_base[k] = Vector2(left + (width + GAP) * i, top + title_height + 8.0)
+			_base[k] = Vector2(left + (width + GAP) * i, top + title_height + space)
 			_panels[k].position = _base[k]
-	hint.position = Vector2(side.position.x, top + title_height + 8.0 + height + 8.0)
+	hint.position = Vector2(side.position.x, top + title_height + space + height + space)
 	hint.size = Vector2(side.size.x, hint_height)
+	_place_next()
 	for art in _arts:
 		art.queue_redraw()
+
+
+## „Weiter“ mittig unter den Karten, wo sonst der Hinweis steht (mit Faltzone auf der breiteren Seite).
+func _place_next() -> void:
+	var wide := next_button.get_combined_minimum_size()
+	next_button.size = wide
+	next_button.position = Vector2(floorf(hint.position.x + (hint.size.x - wide.x) / 2.0), hint.position.y)
 
 
 ## Kleine Schrift für Zeilen mit einem Wort, das nicht in die Breite passt; passt es auch so nicht (schmale Karten neben
 ## der Faltzone), ohne Umbruch mit „…“ gekürzt.
 func _fit_lines(inner: float) -> void:
-	for line in _lines:
+	if _widths.size() != _lines.size():
+		_measure()
+	for k in _lines.size():
+		var line := _lines[k]
 		var mode := 0
-		if _widest(line.text, Art.font(), Art.text_size()) > inner:
-			mode = 2 if _widest(line.text, Art.small(), Art.small_size()) > inner else 1
+		if _widths[k].x > inner:
+			mode = 2 if _widths[k].y > inner else 1
 		# Nur bei einem Wechsel umstellen, sonst ordnet Godot in jedem Bild neu
 		if line.has_meta("fit") and int(line.get_meta("fit")) == mode:
 			continue
@@ -456,9 +592,25 @@ func _fit_lines(inner: float) -> void:
 
 static func _widest(text: String, font: Font, font_size: int) -> float:
 	var widest := 0.0
-	for word in text.split(" ", false):
+	for word in _words(text):
 		widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
 	return widest
+
+
+## Stücke, zwischen denen Godot umbrechen darf: Leerzeichen, und vor jedem chinesischen oder japanischen Schriftzeichen
+## (dort stehen keine Leerzeichen; „定時まであと4時間2分。“ war sonst ein Wort und wurde mit „…“ gekürzt), außer hinter
+## einem Wortverbinder (_glue). Geschützte Leerzeichen trennen nicht.
+static func _words(text: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for word in text.split(" ", false):
+		var piece := ""
+		for ch in word:
+			if ch.unicode_at(0) >= 0x2E80 and piece != "" and not piece.ends_with(WORD_JOINER):
+				out.append(piece)
+				piece = ""
+			piece += ch
+		out.append(piece)
+	return out
 
 
 ## Bewegt sich in Karte k noch etwas nach dem Füllen: Strahlen nach dem Einschlag, das Herz schlägt ein paar Mal.
@@ -646,11 +798,33 @@ func _draw_bars(art: Control, k: int, p: float) -> void:
 
 # ---------------------------------------------------------------------------
 
-func _hint_text(done: bool) -> String:
-	if touch and not InputPrompts.pad:
-		return Lang.t("Tippen zum Weitermachen") if done else Lang.t("Tippen zum Überspringen")
-	return (Lang.t("Weiter") if done else Lang.t("Überspringen")) + "  " + InputPrompts.key(Lang.t("Leertaste"), "A")
+## Mit dem Daumenstick gespielt oder am Touchgerät (ohne Gamepad): ohne Taste, man tippt.
+func _touching() -> bool:
+	return (touch and not InputPrompts.pad) or _touch_device
+
+
+## Eingabe gewechselt (Gamepad, Tastatur, Finger): Gerät neu ermitteln, Hinweis und „Weiter“ neu beschriften.
+func _on_prompts() -> void:
+	if not playing:
+		return
+	_touch_device = InputPrompts.touch()
+	hint.text = _hint_text()
+	if next_button.visible:
+		next_button.text = _next_text()
+		_place_next()
+
+
+func _hint_text() -> String:
+	if _touching():
+		return Lang.t("Tippen zum Überspringen")
+	return Lang.t("Überspringen") + "  " + InputPrompts.key(Lang.t("Leertaste"), "A")
+
+
+## Beschriftung von „Weiter“ mit Tastenhinweis wie sonst bei Knöpfen (Leertaste bzw. A), am Touchgerät ohne.
+func _next_text() -> String:
+	return Lang.t("Weiter") + ("" if _touching() else "  " + InputPrompts.key(Lang.t("Leertaste"), "A"))
 
 
 func _label_hint() -> void:
-	hint.text = _hint_text(false)
+	hint.visible = true
+	hint.text = _hint_text()

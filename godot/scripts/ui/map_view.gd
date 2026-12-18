@@ -137,6 +137,10 @@ func rumor_text() -> String:
 		lines.append(game.intern_rumor)
 	if game.merge_spot != Vector2.INF and game.merge_rumor != "":
 		lines.append(game.merge_rumor)
+	# Rack 42 erst, wenn höchstens noch ein anderes Gerücht steht (drei passten im Spanischen nicht in 600 × 320); angesagt wurde
+	# es zu Beginn ohnehin, und nahe an der Tür zeigen „?“ und Pfeil den Weg
+	if game.rack_spot != Vector2.INF and game.rack_rumor != "" and lines.size() < 2:
+		lines.append(game.rack_rumor)
 	return "\n".join(lines)
 
 
@@ -149,6 +153,11 @@ func _back() -> void:
 
 func _process(delta: float) -> void:
 	if not visible:
+		return
+	# In Rack 42 zeigt die Karte nichts (abseits der Welt; Game.open_map lässt sie dort nicht auf). Online kann sie offen sein,
+	# wenn die anderen die Figur mit hineinnehmen: dann zu, statt Funde von draußen zu zeigen (Codex volle Runde 16.12.2026)
+	if game != null and game.in_rack():
+		closed.emit()
 		return
 	_timer -= delta
 	if _timer <= 0.0:
@@ -171,10 +180,18 @@ static func merge_marker(game_: Game) -> Vector2:
 	return marker_of(game_, game_.merge_spot, game_.merge_revealed)
 
 
+## Dasselbe für die Tür nach Rack 42 (Game.rack_spot, rack_revealed).
+static func rack_marker(game_: Game) -> Vector2:
+	return marker_of(game_, game_.rack_spot, game_.rack_revealed)
+
+
 ## Wo das „?“ eines Fundes weit draußen steht: an seiner Stelle, im Metaverse am Rand der Zelle, wenn er in einer anderen Kopie
 ## der Welt liegt; Vector2.INF, solange er nicht gezeigt wird (revealed fehlt) oder nicht (mehr) liegt.
 static func marker_of(game_: Game, spot: Vector2, revealed: bool) -> Vector2:
 	if not revealed or spot == Vector2.INF or not is_finite(spot.x) or not is_finite(spot.y):
+		return Vector2.INF
+	# In Rack 42 (abseits der Welt) zeigt die Minimap keine Funde draußen
+	if game_.in_rack():
 		return Vector2.INF
 	if game_.wrap == null:
 		return spot
@@ -212,6 +229,9 @@ func fit_rect() -> Rect2:
 	if marker != Vector2.INF:
 		box = box.expand(marker)
 	marker = merge_marker(game)
+	if marker != Vector2.INF:
+		box = box.expand(marker)
+	marker = rack_marker(game)
 	if marker != Vector2.INF:
 		box = box.expand(marker)
 	if game.explored != null and game.explored.count() > 0:
@@ -269,6 +289,7 @@ func _draw_map() -> void:
 	_draw_bosses(inner)
 	_draw_intern(inner)
 	_draw_merge(inner)
+	_draw_marker(inner, rack_marker(game), Rack42.GLOW)
 	_draw_figures(inner)
 
 

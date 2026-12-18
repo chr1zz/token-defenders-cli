@@ -35,11 +35,14 @@ const RULES := [
 ## davor bleiben so, wie sie gewürfelt waren (Fairness, Tagesliste): bis dahin würfelt for_day nur unter den zehn
 ## bisherigen (Characters.STAFF). John ab dem 30.10.2026, dem ersten ganzen Tag nach 0.21 (29.10.2026), Leonie und Hendrik
 ## ab dem 31.10.2026 (nach ihrem Update), Jule und Svenja vorläufig ab dem 03.11.2026 (Tag nach ihrem Update), Domir
-## vorläufig ab dem 05.11.2026 (chrizz), Ilse, Rosa, Ben und Henno vorläufig ab dem 09.12.2026 (der 07. und 08.12. waren schon gespielt); verschiebt sich die Fassung, rückt das Datum
-## mit, nie in die Vergangenheit. Eine spielbare Figur ohne Eintrag hier kommt nie dran.
+## vorläufig ab dem 05.11.2026 (chrizz), Ilse, Rosa, Ben und Henno vorläufig ab dem 09.12.2026 (der 07. und 08.12. waren schon gespielt),
+## Yusuf, Jannik, Malte, Okan, Greta und Mia ab dem 18.12.2026, dem ersten ganzen Tag nach dem Start am 17.12. (Review
+## PR #68: vorher 14. und 15.12., das änderte schon vergebene Aufträge gegenüber main); verschiebt sich die Fassung, rückt
+## das Datum mit, nie in die Vergangenheit. Eine spielbare Figur ohne Eintrag hier kommt nie dran.
 const HERO_SINCE := {"john": "2026-10-30", "leonie": "2026-10-31", "hendrik": "2026-10-31", "jule": "2026-11-03",
 	"svenja": "2026-11-03", "domir": "2026-11-05", "ilse": "2026-12-09", "rosa": "2026-12-09",
-	"ben": "2026-12-09", "henno": "2026-12-09"}
+	"ben": "2026-12-09", "henno": "2026-12-09", "yusuf": "2026-12-18", "jannik": "2026-12-18", "malte": "2026-12-18",
+	"okan": "2026-12-18", "greta": "2026-12-18", "mia": "2026-12-18"}
 ## Wie oft ein Effort drankommt (von 9): meist mittel oder hoch, selten niedrig oder max
 const EFFORT_WEIGHTS := {"niedrig": 1, "mittel": 4, "hoch": 3, "max": 1}
 ## Bonussaison: so oft kommt zusätzlich ein Hedgefonds-Manager (Spielsekunden, von bis)

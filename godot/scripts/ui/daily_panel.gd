@@ -25,6 +25,8 @@ var rule_text: Label
 var best_label: Label
 var list_grid: GridContainer
 var list_status: Label
+## Nummer der zuletzt gestellten Anfrage an die Bestenliste: ältere Antworten zählen nicht
+var _request := 0
 var start_button: Button
 var board: Leaderboard
 
@@ -132,7 +134,9 @@ func _ready() -> void:
 	buttons.add_child(back)
 	board = Leaderboard.new()
 	board.listed.connect(_listed)
-	board.failed.connect(func(reason: String) -> void: list_status.text = reason)
+	board.failed.connect(func(reason: String, _kind: String, request: int) -> void:
+		if request == _request:
+			list_status.text = reason)
 	add_child(board)
 	visible = false
 
@@ -142,7 +146,7 @@ func open(key: String = "") -> void:
 	show_day(key)
 	if Leaderboard.available():
 		list_status.text = Lang.t("Lädt …")
-		board.fetch_daily(day)
+		_request = board.fetch_daily(day)
 	visible = true
 	start_button.call_deferred("grab_focus")
 
@@ -181,7 +185,10 @@ static func _guest(open_: bool) -> String:
 	return "" if open_ else " " + Lang.t("(Gastauftritt)")
 
 
-func _listed(entries: Array, _place: int, total: int, _kind: String, _map_place: int) -> void:
+func _listed(entries: Array, _place: int, total: int, _kind: String, _map_place: int, request: int) -> void:
+	# Nur die zuletzt geladene Tagesliste (ein anderer Tag kann schneller oder langsamer antworten)
+	if request != _request:
+		return
 	_fill(entries)
 	list_status.text = Lang.t("Heute noch keine Einträge.") if entries.is_empty() else \
 		(Lang.t("1 Runde eingetragen") if total == 1 else Lang.t("%d Runden eingetragen") % total)
